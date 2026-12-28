@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Guitarra">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Minha Guitarra</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header>
+  <h1>🎸 Minha Guitarra</h1>
+  <div class="head-actions">
+    <button id="btn-export" class="ghost">Salvar cópia</button>
+    <label class="btn ghost">Restaurar<input id="inp-import" type="file" hidden></label>
+  </div>
+</header>
+<nav id="nav">
+  <button data-tab="estudo">📚<span>Estudo</span></button>
+  <button data-tab="cifras">🎼<span>Cifras</span></button>
+  <button data-tab="afinador">🎯<span>Afinador</span></button>
+  <button data-tab="repertorio">🎵<span>Repertório</span></button>
+  <button data-tab="escala">📅<span>Escala</span></button>
+</nav>
+<main>
+  <section id="tab-estudo"></section>
+  <section id="tab-cifras"></section>
+  <section id="tab-afinador"></section>
+  <section id="tab-repertorio"></section>
+  <section id="tab-escala"></section>
+</main>
+<div id="player" hidden></div>
+<div id="toast" hidden></div>
+<script>/*PDFJS*/</script>
+<script>/*PDFWORKER*/</script>
+<script>/*JS*/</script>
+</body>
+</html>

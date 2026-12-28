@@ -1,0 +1,9 @@
+'use strict';
+Player.init();
+document.querySelectorAll('#nav button').forEach(b => (b.onclick = () => show(b.dataset.tab)));
+$('#btn-export').onclick = () => exportBackup();
+$('#inp-import').onchange = e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; };
+window.onhashchange = () => { const n = location.hash.slice(1); if (n !== window.current) show(n); };
+navigator.storage?.persist?.(); // pede ao navegador para não apagar os dados sozinho
+show(location.hash.slice(1));
+if (location.protocol.startsWith('http')) navigator.serviceWorker?.register('sw.js');

@@ -163,6 +163,7 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 .assistir span{font-size:14px;color:var(--text)}
 .assistir{width:100%;border:0;cursor:pointer}
 .player-aula .baixar progress{margin:0}
+.shapes .shape b{display:block;color:var(--acc);font-size:18px}
 </style>
 </head>
 <body>
@@ -2373,6 +2374,17 @@ const QUALITIES = [
   ['7(11)', [0, 4, 5, 7, 10]], ['m7(11)', [0, 3, 5, 7, 10]], ['7(13)', [0, 4, 7, 9, 10]],
 ];
 
+const ROOTS = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
+// acordes cujo nome começa com o que foi digitado; com "/", sugere os baixos
+function suggestions(text) {
+  const [head, bass] = text.split('/');
+  const names = ROOTS.flatMap(r => QUALITIES.map(q => r + q[0]));
+  // primeiro os da nota natural, depois os com # e b
+  if (bass === undefined) return names.filter(n => n.startsWith(head)).sort((a, z) => /^.[#b]/.test(a) - /^.[#b]/.test(z));
+  if (!names.includes(head)) return [];
+  return ROOTS.filter(b => b.startsWith(bass) && pitch(b) !== parseChord(head).root).map(b => `${head}/${b}`);
+}
+
 function identifyChord(frets) {
   const sounding = frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null);
   if (!sounding.length) return [];
@@ -2434,18 +2446,28 @@ TABS.dicionario = {
   },
   nameMode(body) {
     const result = h('div');
+    // um desenho com o nome em cima; tocar no cartão faz ouvir (ou abre o acorde, nas sugestões)
+    const card = (name, frets, hint, onclick) => h('button', { class: 'card shape', onclick },
+      h('b', {}, name), chordSvg(frets), h('span', { class: 'mute' }, hint));
     const search = text => {
       this.query = text;
       let name = text.replace(/\s+/g, '').replace(/\*/g, '°'); // * vale como o ° de diminuto
       name = name.charAt(0).toUpperCase() + name.slice(1);
       name = name.replace(/\/([a-g])/, (_, n) => '/' + n.toUpperCase());
-      if (!name) return result.replaceChildren(h('p', { class: 'mute' }, 'Exemplos: C, Am, G7, D/F#, C7M, Bm7(b5), Esus4, Aadd9. Para diminuto use *, como G*.'));
+      if (!name) return result.replaceChildren(h('p', { class: 'mute' }, 'Comece a digitar: G, Am, G7, D/F#, C7M, Bm7(b5). Para diminuto use *, como G*.'));
+      const out = [];
       const c = parseChord(name), shapes = c ? chordShapes(name) : [];
-      if (!shapes.length) return result.replaceChildren(h('p', { class: 'mute' }, `Não reconheci "${name}". Use a cifra, como C, F#m ou A7M.`));
-      result.replaceChildren(h('h3', {}, name),
-        h('p', { class: 'mute' }, 'Notas do acorde: ' + [...new Set([c.bass, ...c.tones.map(t => (c.root + t) % 12)])].map(n => NOTES[n]).join('  ')),
-        h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'card', title: 'Ouvir', onclick: () => strum(frets) },
-          chordSvg(frets), h('span', { class: 'mute' }, '🔊 ouvir')))));
+      if (shapes.length) {
+        out.push(h('p', { class: 'mute' }, 'Notas: ' + [...new Set([c.bass, ...c.tones.map(t => (c.root + t) % 12)])].map(n => NOTES[n]).join('  ')),
+          h('div', { class: 'shapes' }, shapes.map(frets => card(name, frets, '🔊 ouvir', () => strum(frets)))));
+      }
+      const others = suggestions(name).filter(x => x !== name)
+        .map(x => [x, chordShapes(x)[0]]).filter(x => x[1]);
+      if (others.length) {
+        out.push(h('h3', {}, `Outros que começam com "${name}"`),
+          h('div', { class: 'shapes' }, others.map(([x, frets]) => card(x, frets, 'ver mais formas', () => { input.value = x; search(x); input.scrollIntoView(); }))));
+      }
+      result.replaceChildren(...(out.length ? out : [h('p', { class: 'mute' }, `Não reconheci "${name}". Use a cifra, como C, F#m ou A7M.`)]));
     };
     const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde, ex.: F#m7', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false, oninput: () => search(input.value) });
     body.replaceChildren(h('div', { class: 'card' }, input), result);

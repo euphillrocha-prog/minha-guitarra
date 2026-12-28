@@ -151,3 +151,4 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 .assistir span{font-size:14px;color:var(--text)}
 .assistir{width:100%;border:0;cursor:pointer}
 .player-aula .baixar progress{margin:0}
+.shapes .shape b{display:block;color:var(--acc);font-size:18px}

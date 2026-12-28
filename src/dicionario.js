@@ -50,8 +50,8 @@ TABS.dicionario = {
     const body = h('div');
     const tab = (mode, label) => h('button', { class: this.mode === mode ? 'on' : '', onclick: () => { this.mode = mode; this.render(el); } }, label);
     el.replaceChildren(h('h2', {}, 'Dicionário de acordes'),
-      h('div', { class: 'row card' }, tab('desenho', '✍️ Desenhar o acorde'), tab('nome', '🔎 Digitar o nome')), body);
-    if (this.mode === 'desenho') this.drawMode(body); else this.nameMode(body);
+      h('div', { class: 'row card' }, tab('desenho', '✍️ Desenhar'), tab('nome', '🔎 Digitar'), tab('worship', '✨ Worship')), body);
+    if (this.mode === 'desenho') this.drawMode(body); else if (this.mode === 'nome') this.nameMode(body); else renderWorship(body);
   },
   drawMode(body) {
     const paint = () => {
@@ -75,6 +75,7 @@ TABS.dicionario = {
             h('span', { class: 'mute' }, `casas ${this.start} a ${this.start + 4}`),
             h('button', { onclick: () => { this.start = Math.min(12, this.start + 1); paint(); } }, '›'),
             h('button', { class: 'primary', onclick: () => strum(this.frets) }, '🔊 Ouvir'),
+            h('button', { onclick: () => (notes.length ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Monte o acorde primeiro.')) }, '💾 Salvar'),
             h('button', { onclick: () => { this.frets = [-1, -1, -1, -1, -1, -1]; this.start = 1; paint(); } }, 'Limpar')),
           h('p', { class: 'mute' }, 'No topo: ✕ é corda que não toca e ○ é corda solta. Toque para trocar.')));
     };

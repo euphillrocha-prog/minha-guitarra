@@ -86,3 +86,20 @@ body.viewing{overflow:hidden}body.viewing #player{display:none}
 .chord-dialog .row{margin-top:8px}
 textarea.mono{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;min-height:220px;white-space:pre}
 .panel{overflow-x:hidden}.panel select{max-width:100%;min-width:0}.panel .row>*{max-width:100%}
+#viewer .controls{padding-bottom:4px}
+#viewer .tools{border-top:none;border-bottom:none;justify-content:space-between;flex-wrap:nowrap;gap:6px;padding:2px 10px calc(8px + env(safe-area-inset-bottom))}
+.tools button{height:46px;min-width:40px;padding:0 8px;font-size:18px}
+.tools .group{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.tools .group button{border:none;background:none;min-width:34px}
+.tools .group .value{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;font-weight:700;line-height:1.2;min-width:40px;padding:0}
+.tools .value small{font-size:10px;color:var(--mute);font-weight:400}
+.dots{display:flex;gap:8px;justify-content:center;margin:8px 0}
+.dots .beat{width:44px;height:44px;border-radius:50%;padding:0;font-weight:700}
+.dots .n2{background:var(--acc);color:#1b1305;border-color:var(--acc)}
+.dots .n0{opacity:.35;border-style:dashed}
+.dots .beat.lit{box-shadow:0 0 0 3px var(--text)}
+.row.nowrap{flex-wrap:nowrap}
+@media(max-width:350px){.tools button{min-width:32px;padding:0 4px}.tools .group button{min-width:28px}}
+.panel.tall{max-height:62vh;border-top:1px solid var(--line)}
+.tools .named{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;min-width:48px}
+.tools .named small{font-size:10px;color:var(--mute)}

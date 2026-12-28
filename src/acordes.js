@@ -116,8 +116,7 @@ function chordSvg(frets) {
 }
 
 function strum(frets) {
-  audioCtx ||= new AudioContext();
-  audioCtx.resume();
+  wakeAudio();
   frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null).forEach((midi, i) => {
     const t = audioCtx.currentTime + i * 0.035, o = audioCtx.createOscillator(), g = audioCtx.createGain();
     o.type = 'triangle';

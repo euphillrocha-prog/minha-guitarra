@@ -1,5 +1,5 @@
 // Abre sem internet: usa a rede quando há, e a cópia guardada quando não há.
-const CACHE = 'guitarra-v3';
+const CACHE = 'guitarra-v4';
 const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));

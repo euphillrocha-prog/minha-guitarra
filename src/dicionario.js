@@ -73,10 +73,10 @@ TABS.dicionario = {
     const result = h('div');
     const search = text => {
       this.query = text;
-      let name = text.replace(/\s+/g, '');
+      let name = text.replace(/\s+/g, '').replace(/\*/g, '°'); // * vale como o ° de diminuto
       name = name.charAt(0).toUpperCase() + name.slice(1);
       name = name.replace(/\/([a-g])/, (_, n) => '/' + n.toUpperCase());
-      if (!name) return result.replaceChildren(h('p', { class: 'mute' }, 'Exemplos: C, Am, G7, D/F#, C7M, Bm7(b5), Esus4, Aadd9.'));
+      if (!name) return result.replaceChildren(h('p', { class: 'mute' }, 'Exemplos: C, Am, G7, D/F#, C7M, Bm7(b5), Esus4, Aadd9. Para diminuto use *, como G*.'));
       const c = parseChord(name), shapes = c ? chordShapes(name) : [];
       if (!shapes.length) return result.replaceChildren(h('p', { class: 'mute' }, `Não reconheci "${name}". Use a cifra, como C, F#m ou A7M.`));
       result.replaceChildren(h('h3', {}, name),
@@ -84,7 +84,7 @@ TABS.dicionario = {
         h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'card', title: 'Ouvir', onclick: () => strum(frets) },
           chordSvg(frets), h('span', { class: 'mute' }, '🔊 ouvir')))));
     };
-    const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde, ex.: F#m7', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, oninput: () => search(input.value) });
+    const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde, ex.: F#m7', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false, oninput: () => search(input.value) });
     body.replaceChildren(h('div', { class: 'card' }, input), result);
     search(this.query);
   },

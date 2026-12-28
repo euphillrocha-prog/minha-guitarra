@@ -85,3 +85,4 @@ body.viewing{overflow:hidden}body.viewing #player{display:none}
 .chord-svg{width:190px;max-width:100%;display:block;margin:0 auto 8px}
 .chord-dialog .row{margin-top:8px}
 textarea.mono{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;min-height:220px;white-space:pre}
+.panel{overflow-x:hidden}.panel select{max-width:100%;min-width:0}.panel .row>*{max-width:100%}

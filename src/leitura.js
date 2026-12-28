@@ -6,6 +6,8 @@ const pitch = n => (NOTES.indexOf(n) >= 0 ? NOTES.indexOf(n) : FLATS.indexOf(n))
 
 const CHORD_RE = /^[A-G](#|b)?(maj|min|dim|aug|sus|add|m|M|º|°|ø|\+|-|#|b|\d{1,2}|\((?:[#b+\-]?\d{1,2}M?|maj7|add\d{1,2}|no\d)(?:[\/,](?:[#b+\-]?\d{1,2}M?))*\)|\/\d{1,2}[M+\-]?)*(\/[A-G](#|b)?)?$/;
 const FILLER_RE = /^(\||\|\||%|-+|–|\.+|\/|\/\/|\(?\d+x\)?|\(?x\d+\)?|N\.?C\.?|\(|\))$/i;
+// parte da música sozinha na linha, mesmo sem colchetes ou dois-pontos
+const SECTION_RE = /^\s*(intro(dução)?|refr[ãa]o|pr[ée][ -]?refr[ãa]o|ponte|solo|interl[úu]dio|final|coro|(primeira|segunda|terceira) parte)\s*\d*\s*$/i;
 const LABEL_RE = /^\s*(\[[^\]]{1,30}\]|(?:intro(?:dução)?|refr[ãa]o|pr[ée][ -]?refr[ãa]o|ponte|solo|verso|estrofe|parte \w+|final|interl[úu]dio|sa[íi]da|coro)\s*\d*\s*:)/i;
 const TAB_RE = /^\s*[A-Ga-g]?[#b]?\s*\|.*-{2,}|-{5,}.*\|/;
 
@@ -51,7 +53,7 @@ function parseChord(chord) {
   if (/6/.test(s)) extra.add(9);
   if (/b9|9-/.test(s)) extra.add(1);
   else if (/#9|9\+/.test(s)) extra.add(3);
-  else if (/9/.test(s)) extra.add(2);
+  else if (/9/.test(s) || (/(^|\/)2/.test(s) && third !== 2)) extra.add(2);
   if (/11/.test(s)) extra.add(5);
   if (/13/.test(s)) extra.add(9);
   const tones = [0, third, fifth, ...extra].filter(x => x !== null);
@@ -73,6 +75,7 @@ function parseSheet(text) {
       blocks.push({ type: 'tab', text: tab.join('\n') });
       continue;
     }
+    if (SECTION_RE.test(line)) { blocks.push({ type: 'label', text: line.trim() }); continue; }
     const label = line.match(LABEL_RE);
     if (label) {
       blocks.push({ type: 'label', text: label[1].replace(/^\[|\]$|:$/g, '') });
@@ -81,7 +84,7 @@ function parseSheet(text) {
     }
     if (isChordLine(line)) {
       const next = (lines[i + 1] || '').replace(/\s+$/, '');
-      if (next.trim() && !isChordLine(next) && !TAB_RE.test(next) && !LABEL_RE.test(next)) {
+      if (next.trim() && !isChordLine(next) && !TAB_RE.test(next) && !LABEL_RE.test(next) && !SECTION_RE.test(next)) {
         blocks.push({ type: 'line', lyric: next, chords: tokens(line) });
         i++;
       } else {

@@ -23,10 +23,11 @@ function toast(msg) {
 // ---------- Banco de dados local (IndexedDB) ----------
 const STORES = ['cifras', 'musicas', 'eventos', 'estudo'];
 const dbReady = new Promise((res, rej) => {
-  const r = indexedDB.open('minha-guitarra', 1);
-  r.onupgradeneeded = () => STORES.forEach(s => r.result.createObjectStore(s, { keyPath: 'id' }));
-  r.onsuccess = () => res(r.result);
+  const r = indexedDB.open('minha-guitarra', 2);
+  r.onupgradeneeded = () => [...STORES, 'arquivos'].forEach(s => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, { keyPath: 'id' }));
+  r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
   r.onerror = () => rej(r.error);
+  r.onblocked = () => toast('Feche as outras janelas do app e abra de novo.');
 });
 async function tx(store, mode, fn) {
   const db = await dbReady;
@@ -35,16 +36,54 @@ async function tx(store, mode, fn) {
     const req = fn(t.objectStore(store));
     t.oncomplete = () => res(req && req.result);
     t.onerror = t.onabort = () => {
-      toast('Não consegui salvar. O espaço do navegador pode estar cheio.');
+      console.error(t.error);
+      toast(`Não consegui salvar (${t.error?.name || 'erro'}). Tente fechar e abrir o app.`);
       rej(t.error);
     };
   });
 }
+// Nomes vindos do celular às vezes chegam com os acentos embaralhados.
+function fixName(name = '') {
+  if (/[\u00c2-\u00df][\u0080-\u00bf]/.test(name) && !/[^\u0000-\u00ff]/.test(name)) {
+    try { name = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(name, c => c.charCodeAt(0))); } catch { /* já estava certo */ }
+  }
+  return name.normalize('NFC');
+}
+// O iPhone falha ao regravar um arquivo lido do próprio banco. Por isso o arquivo
+// mora em 'arquivos' e não é gravado de novo quando só o nome, o tom etc. mudam.
+const stored = new WeakSet();
+async function attach(item, file) {
+  if (!item) return item;
+  if (item.nome) item.nome = fixName(item.nome);
+  if (item.file) return item; // gravado pela versão anterior: passa para 'arquivos' ao salvar
+  if (item.temArquivo) {
+    const f = file || (await tx('arquivos', 'readonly', o => o.get(item.id)))?.file;
+    if (f) { item.file = f; stored.add(f); }
+  }
+  return item;
+}
 const DB = {
-  all: s => tx(s, 'readonly', o => o.getAll()),
-  get: (s, id) => tx(s, 'readonly', o => o.get(id)),
-  put: (s, v) => tx(s, 'readwrite', o => o.put(v)),
-  del: (s, id) => tx(s, 'readwrite', o => o.delete(id)),
+  async all(s) {
+    const items = await tx(s, 'readonly', o => o.getAll());
+    return Promise.all(items.map(i => attach(i)));
+  },
+  get: async (s, id) => attach(await tx(s, 'readonly', o => o.get(id))),
+  async put(s, v) {
+    const { file, ...meta } = v;
+    if (file) {
+      if (!stored.has(file)) {
+        const copy = new File([await file.arrayBuffer()], file.name || 'arquivo', { type: file.type });
+        await tx('arquivos', 'readwrite', o => o.put({ id: v.id, file: copy }));
+        stored.add(file);
+      }
+      meta.temArquivo = true;
+    }
+    return tx(s, 'readwrite', o => o.put(meta));
+  },
+  async del(s, id) {
+    await tx(s, 'readwrite', o => o.delete(id));
+    await tx('arquivos', 'readwrite', o => o.delete(id));
+  },
 };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const byName = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
@@ -102,7 +141,7 @@ async function exportBackup() {
   for (const s of STORES) {
     data[s] = (await DB.all(s)).map(item => {
       if (!item.file) return item;
-      const { file, ...rest } = item;
+      const { file, temArquivo, ...rest } = item;
       blobs.push(file);
       return { ...rest, _file: { size: file.size, type: file.type } };
     });

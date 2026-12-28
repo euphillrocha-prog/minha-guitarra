@@ -2,16 +2,38 @@
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'embutido'; // o worker já vai dentro do arquivo
 
 let audioCtx;
-function click(accent) {
+function wakeAudio() {
+  // no iPhone, toca mesmo com o aparelho no silencioso
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
   audioCtx ||= new AudioContext();
-  audioCtx.resume();
-  const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+  if (audioCtx.state !== 'running') audioCtx.resume();
+}
+function click(accent, when) {
+  wakeAudio();
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = when || audioCtx.currentTime;
+  o.type = 'square';
   o.frequency.value = accent ? 1600 : 1000;
-  g.gain.setValueAtTime(0.25, t);
+  g.gain.setValueAtTime(0.5, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
   o.connect(g).connect(audioCtx.destination);
   o.start(t); o.stop(t + 0.07);
 }
+const Metronome = {
+  timer: 0,
+  start(bpm, beatsPerBar) {
+    this.stop(); wakeAudio();
+    let next = audioCtx.currentTime + 0.08, n = 0;
+    const schedule = () => {
+      while (next < audioCtx.currentTime + 0.2) {
+        if (next >= audioCtx.currentTime) click(n % beatsPerBar === 0, next);
+        next += 60 / bpm; n++;
+      }
+    };
+    schedule();
+    this.timer = setInterval(schedule, 50);
+  },
+  stop() { clearInterval(this.timer); this.timer = 0; },
+};
 
 const chordsOf = text => parseSheet(text || '').flatMap(b => (b.chords || []).filter(c => c.chord).map(c => bare(c.text)));
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
@@ -46,7 +68,7 @@ TABS.cifras = {
         toast('Lendo a cifra…');
         try { texto = await pdfToText(file); } catch (e) { console.error(e); }
       }
-      const c = { id: uid(), nome: file.name.replace(/\.[^.]+$/, ''), file, texto, tom: findKeyInText(texto), bpm: '80', compassos: '64', tempos: '4' };
+      const c = { id: uid(), nome: fixName(file.name.replace(/\.[^.]+$/, '')), file, texto, tom: findKeyInText(texto), bpm: '80', compassos: '64', tempos: '4' };
       await DB.put('cifras', c);
       await this.render(el);
       openViewer(c);
@@ -86,7 +108,7 @@ async function openViewer(c) {
   const song = c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   const audio = Player.audio;
   let original = !c.texto?.trim(), shift = c.transp || 0, font = +localStorage.getItem('fonte') || 16;
-  let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0, metro = false, marking = false;
+  let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0, marking = false;
   let raf = 0, auto = 0, part = 0, timer = 0, touched = 0, lock = null, lines = [], current = null, url, closed = false;
 
   const pages = h('div', { id: 'pages' });
@@ -250,6 +272,14 @@ async function openViewer(c) {
   }
 
   const stopRoll = () => { rolling = false; countIn = 0; count.hidden = true; };
+  let metro = false;
+  const metroBtn = h('button', { title: 'Metrônomo', onclick: () => setMetro(!metro) }, '⏱');
+  const setMetro = on => {
+    metro = on;
+    metroBtn.classList.toggle('on', on);
+    if (on) Metronome.start(bpm(), tempos()); else Metronome.stop();
+    if (openPanel === 'ajustes') renderPanel();
+  };
   const frame = now => {
     const delta = Math.min(0.1, (now - last) / 1000) * bpm() / 60;
     last = now;
@@ -258,10 +288,9 @@ async function openViewer(c) {
     const tick = Math.floor(acc) !== before;
     if (rolling) {
       if (countIn > 0) {
-        if (tick) { countIn--; if (countIn) { click(); count.textContent = countIn; } else count.hidden = true; }
+        if (tick) { countIn--; if (countIn) { click(); count.textContent = countIn; } else { count.hidden = true; if (metro) Metronome.start(bpm(), tempos()); } }
       } else {
         beat = Math.min(beats(), beat + delta);
-        if (tick && metro) click(Math.floor(beat) % tempos() === 0);
         if (beat >= beats()) stopRoll();
       }
     }
@@ -277,12 +306,13 @@ async function openViewer(c) {
       if (audio.paused) audio.play().catch(() => toast('Não consegui tocar esse arquivo.')); else audio.pause();
       return;
     }
-    if (rolling) return stopRoll();
+    if (rolling) { stopRoll(); if (metro) Metronome.start(bpm(), tempos()); return; }
     if (beat >= beats()) beat = 0;
+    Metronome.stop(); // volta junto com a música, depois da contagem
     rolling = true; acc = 0; countIn = tempos(); last = performance.now();
     count.textContent = countIn; count.hidden = false; click(true);
   };
-  playBtn.onclick = toggle;
+  playBtn.onclick = () => { wakeAudio(); toggle(); };
 
   // ----- marcar o tempo de cada linha -----
   const markBar = h('div', { class: 'bar mark-bar', hidden: true });
@@ -336,13 +366,13 @@ async function openViewer(c) {
       const upload = h('input', { type: 'file', accept: '.mp3,.wav,audio/mpeg,audio/wav', hidden: true, onchange: async () => {
         const file = upload.files[0];
         if (!file) return;
-        const s = { id: uid(), nome: file.name.replace(/\.[^.]+$/, ''), file };
+        const s = { id: uid(), nome: fixName(file.name.replace(/\.[^.]+$/, '')), file };
         await DB.put('musicas', s);
         link(s.id);
       } });
       const changeKey = d => { shift = (shift + d) % 12; c.transp = shift; save(); draw(); renderPanel(); };
       const changeFont = d => { font = Math.min(32, Math.max(11, font + d)); localStorage.setItem('fonte', font); pages.style.fontSize = font + 'px'; };
-      const bpmInput = h('input', { type: 'number', value: bpm(), min: 20, max: 300, onchange: () => { c.bpm = String(+bpmInput.value || bpm()); save(); update(); } });
+      const bpmInput = h('input', { type: 'number', value: bpm(), min: 20, max: 300, onchange: () => { c.bpm = String(+bpmInput.value || bpm()); save(); update(); if (metro) setMetro(true); } });
       const speed = h('select', { onchange: () => { Player.speed.value = speed.value; audio.playbackRate = +speed.value; } },
         [...Player.speed.options].map(o => h('option', { value: o.value }, o.textContent)));
       speed.value = Player.speed.value;
@@ -351,8 +381,8 @@ async function openViewer(c) {
           shift ? step('Original', () => changeKey(-shift)) : null, 'Letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
         shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
         h('div', { class: 'row' }, sel, h('label', { class: 'btn' }, '+ Enviar música', upload),
-          song ? speed : h('label', { class: 'row' }, 'BPM', bpmInput),
-          song ? null : step(metro ? 'Metrônomo ligado' : 'Metrônomo', () => { metro = !metro; renderPanel(); })),
+          song ? speed : null, h('label', { class: 'row' }, 'BPM', bpmInput),
+          step(metro ? '⏹ Parar metrônomo' : '⏱ Metrônomo', () => setMetro(!metro))),
         h('div', { class: 'row' },
           song && !original ? step('🎤 Marcar tempo do karaokê', () => { if (marks().length && !confirm('Marcar de novo? As marcações atuais serão apagadas.')) return; openPanel = ''; renderPanel(); setMarking(true); }) : null,
           song && marks().length ? step('Apagar marcações', () => { c.marcas = []; save(); renderPanel(); }) : null,
@@ -411,7 +441,7 @@ async function openViewer(c) {
     panel, pages, markBar,
     h('div', { class: 'bar controls' }, playBtn,
       h('button', { onclick: () => { stopRoll(); beat = 0; if (song && Player.id === song.id) audio.currentTime = 0; pages.scrollTop = 0; touched = 0; update(); } }, '⏮'),
-      seek, info),
+      metroBtn, seek, info),
     count);
   document.body.append(viewer);
   document.body.classList.add('viewing');
@@ -419,7 +449,7 @@ async function openViewer(c) {
   if (song) Player.load(song);
 
   closeViewer = () => {
-    closed = true; stopRoll(); cancelAnimationFrame(raf); viewer.remove();
+    closed = true; stopRoll(); Metronome.stop(); cancelAnimationFrame(raf); viewer.remove();
     document.body.classList.remove('viewing');
     document.removeEventListener('keydown', onKey);
     if (song && Player.id === song.id) audio.pause();

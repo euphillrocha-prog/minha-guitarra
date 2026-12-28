@@ -69,7 +69,7 @@ TABS.repertorio = {
     const input = h('input', { type: 'file', accept: '.mp3,.wav,audio/mpeg,audio/wav', multiple: true, hidden: true, onchange: async () => {
       let n = 0;
       for (const file of input.files) {
-        await DB.put('musicas', { id: uid(), nome: file.name.replace(/\.[^.]+$/, ''), file });
+        await DB.put('musicas', { id: uid(), nome: fixName(file.name.replace(/\.[^.]+$/, '')), file });
         n++;
       }
       await this.render(el);

@@ -62,6 +62,7 @@ TABS.afinador = {
     const micBtn = h('button', { class: 'primary', onclick: async () => {
       if (this.stream) { this.leave(); micBtn.textContent = '🎤 Ligar microfone'; return; }
       const run = ++this.run;
+      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
       const ctx = this.ctx = new AudioContext();
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });

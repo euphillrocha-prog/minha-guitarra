@@ -147,7 +147,7 @@ function studyMetro(start) {
 }
 
 TABS.estudo = {
-  part: 'trilha',
+  part: backFromGoogle ? 'aulas' : 'trilha',
   open: new Set(), // seções abertas, para continuar de onde parou
   leave() { Study.stopAll(); },
   async render(el) {

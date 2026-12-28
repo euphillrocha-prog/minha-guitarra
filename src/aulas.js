@@ -13,9 +13,6 @@ const offlineKey = id => 'offline:' + id;
 const mega = n => (n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB');
 const storedFile = async key => (await tx('arquivos', 'readonly', o => o.get(key)))?.file;
 let lessonUrl = '';
-// No iPhone/iPad o player do Drive não recebe o login do Google dentro do app: abre fora.
-const NO_EMBED = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
 async function keepLesson(lesson, file) {
   const key = offlineKey(lesson.id);
   navigator.storage?.persist?.(); // pede ao celular para não limpar sozinho
@@ -34,6 +31,24 @@ function localMedia(lesson, meta, file) {
   if (type.startsWith('image')) return h('img', { src: lessonUrl, alt: lesson.t });
   if (type === 'application/pdf') return h('iframe', { src: lessonUrl, title: lesson.t });
   return h('a', { class: 'button', href: lessonUrl, download: meta.nome }, 'Abrir arquivo');
+}
+
+// Online: o vídeo vem pelo service worker; os outros formatos são baixados só para exibir.
+function remoteMedia(lesson, reopen) {
+  const box = h('div');
+  const fail = () => box.replaceChildren(h('p', {}, 'Não consegui abrir aqui. Confira a internet e se esta conta Google tem acesso à aula.'),
+    h('button', { onclick: () => { GOOGLE.logout(); reopen(lesson); } }, 'Entrar com outra conta'));
+  const video = h('video', { src: 'drive-video/' + lesson.id, controls: true, playsInline: true, preload: 'metadata', onerror: async () => {
+    // não é vídeo (PDF, imagem, áudio) ou o acesso falhou
+    try {
+      const info = await (await GOOGLE.api(lesson.id, 'fields=name,mimeType,size')).json();
+      if (info.mimeType.startsWith('video') || +info.size > 40e6) return fail();
+      const file = await GOOGLE.download(lesson.id, () => {});
+      box.replaceChildren(localMedia(lesson, { nome: file.name, tipo: file.type }, file));
+    } catch (e) { console.error(e); fail(); }
+  } });
+  box.append(video);
+  return box;
 }
 
 async function renderLessons(el, done, section) {
@@ -74,33 +89,45 @@ async function renderLessons(el, done, section) {
     if (current !== lesson) return;
     el.querySelectorAll('.aula.on').forEach(b => b.classList.remove('on'));
     rows.get(lesson.id)?.classList.add('on');
-    const picker = h('input', { type: 'file', class: 'guardar', hidden: true, onchange: async () => {
-      if (!picker.files[0]) return;
-      toast('Guardando a aula. Não feche o app.');
-      try {
-        offline.set(key, await keepLesson(lesson, picker.files[0]));
-        toast('Aula guardada. Agora funciona sem internet.');
-        paint(lesson); update(); open(lesson);
-      } catch (e) { console.error(e); toast('Não coube ou não consegui guardar. Libere espaço e tente de novo.'); }
-    } });
-    const actions = meta
-      ? [h('p', { class: 'mute' }, `📱 No aparelho (${mega(meta.tamanho)}): funciona sem internet.`),
+    const closeButton = h('button', { class: 'ghost', onclick: close }, 'Fechar');
+    const drive = h('a', { class: 'button', href: url + '/view', target: '_blank', rel: 'noopener' }, '↗ Abrir no Drive');
+    let media, actions;
+    if (meta) {
+      media = localMedia(lesson, meta, file);
+      actions = [h('p', { class: 'mute' }, `📱 No aparelho (${mega(meta.tamanho)}): funciona sem internet.`),
         h('div', { class: 'row' },
           h('button', { class: 'danger', onclick: async () => {
             if (!confirm('Apagar esta aula do aparelho? Ela continua disponível online.')) return;
             await DB.del('estudo', key); offline.delete(key); toast('Apagada do aparelho.'); paint(lesson); update(); open(lesson);
-          } }, '🗑 Apagar do aparelho'),
-          h('button', { class: 'ghost', onclick: close }, 'Fechar'))]
-      : [h('div', { class: 'row' }, NO_EMBED ? null : h('a', { class: 'button', href: url + '/view', target: '_blank', rel: 'noopener' }, '↗ Abrir no Drive'), h('button', { class: 'ghost', onclick: close }, 'Fechar')),
-        h('div', { class: 'baixar' }, h('b', {}, 'Ver sem internet'),
-          h('a', { class: 'button', href: 'https://drive.google.com/uc?export=download&id=' + lesson.id, target: '_blank', rel: 'noopener' }, '1. ⬇ Baixar do Drive'),
-          h('button', { onclick: () => picker.click() }, '2. 📱 Colocar no app'), picker,
-          h('p', { class: 'mute' }, 'Depois do passo 2, apague a cópia que ficou em Downloads, no app Arquivos, para não ocupar o dobro.'))];
-    player.replaceChildren(h('div', { class: 'card player-aula' }, h('b', {}, lesson.t),
-      meta ? localMedia(lesson, meta, file) : NO_EMBED
-        ? h('a', { class: 'assistir', href: url + '/view', target: '_blank', rel: 'noopener' }, '▶', h('span', {}, 'Assistir (abre o Drive)'))
-        : h('iframe', { src: url + '/preview', allow: 'autoplay; fullscreen', allowFullscreen: true, title: lesson.t }),
-      ...actions));
+          } }, '🗑 Apagar do aparelho'), closeButton)];
+    } else if (!GOOGLE.token()) {
+      media = h('button', { class: 'assistir', onclick: () => GOOGLE.login() }, '▶', h('span', {}, 'Entrar com Google para assistir'));
+      actions = [h('p', { class: 'mute' }, 'Use a conta que tem acesso às aulas. O acesso dura cerca de 1 hora; depois é só tocar de novo.'),
+        h('div', { class: 'row' }, drive, closeButton)];
+    } else {
+      await GOOGLE.share();
+      await navigator.serviceWorker?.ready;
+      if (current !== lesson) return;
+      media = remoteMedia(lesson, open);
+      const progress = h('progress', { max: 1, value: 0, hidden: true });
+      const status = h('p', { class: 'mute' });
+      const button = h('button', { class: 'primary', onclick: async () => {
+        button.disabled = true; progress.hidden = false; status.textContent = 'Baixando… deixe o app aberto.';
+        try {
+          const got = await GOOGLE.download(lesson.id, f => { progress.value = f; status.textContent = `Baixando… ${Math.round(f * 100)}%. Deixe o app aberto.`; });
+          offline.set(key, await keepLesson(lesson, got));
+          toast(`"${lesson.t}" baixada. Funciona sem internet.`);
+          paint(lesson); update(); if (current === lesson) open(lesson);
+        } catch (e) {
+          console.error(e);
+          button.disabled = false; progress.hidden = true;
+          status.textContent = e.status === 401 ? 'O acesso venceu. Feche e abra a aula para entrar de novo.'
+            : e.name === 'QuotaExceededError' ? 'Não há espaço no aparelho.' : 'Não consegui baixar. Confira a internet e tente de novo.';
+        }
+      } }, '⬇ Baixar para ver sem internet');
+      actions = [h('div', { class: 'baixar' }, button, progress, status), h('div', { class: 'row' }, drive, closeButton)];
+    }
+    player.replaceChildren(h('div', { class: 'card player-aula' }, h('b', {}, lesson.t), media, ...actions));
     player.scrollIntoView({ behavior: 'smooth' });
   };
   update();

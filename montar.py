@@ -5,7 +5,7 @@ from pathlib import Path
 base = Path(__file__).parent
 read = lambda p: (base / p).read_text(encoding="utf-8")
 js = "\n".join(read(f"src/{n}.js") for n in
-               ["core", "leitura", "acordes", "tab", "tecnicas", "treino", "aulas", "estudo", "improviso", "metronomo", "cifras", "dicionario", "afinador", "repertorio", "escala", "main"])
+               ["core", "leitura", "acordes", "tab", "tecnicas", "treino", "google", "aulas", "estudo", "improviso", "metronomo", "cifras", "dicionario", "afinador", "repertorio", "escala", "main"])
 script = lambda s: s.replace("</script", "<\\/script")
 
 html = read("src/index.html")

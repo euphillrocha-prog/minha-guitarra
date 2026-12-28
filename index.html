@@ -161,6 +161,8 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 .baixar .button{text-align:center}
 .assistir{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;aspect-ratio:16/9;margin:8px 0;border-radius:8px;background:#000;color:var(--acc);font-size:44px;text-decoration:none}
 .assistir span{font-size:14px;color:var(--text)}
+.assistir{width:100%;border:0;cursor:pointer}
+.player-aula .baixar progress{margin:0}
 </style>
 </head>
 <body>
@@ -1156,6 +1158,71 @@ function renderBacking(el) {
 }
 
 'use strict';
+// ---------- Entrada com a conta Google (só leitura do Drive) ----------
+// O ID do cliente é público. O acesso vale cerca de 1 hora e fica só neste aparelho.
+const GOOGLE = {
+  clientId: '919141012537-ias8inspoqclh7nprlq9iqq0qc8kd4fb.apps.googleusercontent.com',
+  redirect: 'https://euphillrocha-prog.github.io/minha-guitarra/',
+  scope: 'https://www.googleapis.com/auth/drive.readonly',
+  token() {
+    try {
+      const t = JSON.parse(localStorage.getItem('google-token'));
+      return t && t.until > Date.now() ? t.value : '';
+    } catch { return ''; }
+  },
+  login() {
+    const state = 'guitarra-' + uid();
+    localStorage.setItem('google-state', state);
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: this.clientId, redirect_uri: this.redirect, response_type: 'token', scope: this.scope, state,
+    }));
+  },
+  logout() { localStorage.removeItem('google-token'); this.share(); },
+  // entrega o acesso ao service worker, que é quem busca os pedaços do vídeo
+  async share() {
+    if (!('caches' in window)) return;
+    const cache = await caches.open('guitarra-acesso'), value = this.token();
+    if (value) await cache.put('token', new Response(value)); else await cache.delete('token');
+  },
+  // na volta do Google o endereço traz o acesso depois do "#"
+  receive() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    if (!p.get('access_token') && !p.get('error')) return false;
+    const ok = p.get('state') && p.get('state') === localStorage.getItem('google-state');
+    localStorage.removeItem('google-state');
+    history.replaceState(null, '', location.pathname + '#estudo');
+    if (ok && p.get('access_token')) {
+      localStorage.setItem('google-token', JSON.stringify({ value: p.get('access_token'), until: Date.now() + (+p.get('expires_in') || 3600) * 1000 - 60000 }));
+    }
+    return !!ok;
+  },
+  async api(id, query, headers = {}) {
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?supportsAllDrives=true&${query}`,
+      { headers: { Authorization: 'Bearer ' + this.token(), ...headers } });
+    if (res.status === 401) this.logout();
+    if (!res.ok) throw Object.assign(new Error('Drive ' + res.status), { status: res.status });
+    return res;
+  },
+  // baixa em pedaços, para mostrar o andamento e não estourar a memória
+  async download(id, onProgress) {
+    const info = await (await this.api(id, 'fields=name,mimeType,size')).json();
+    const size = +info.size, step = 8 * 1024 * 1024, parts = [];
+    for (let start = 0; start < size;) {
+      const end = Math.min(size, start + step) - 1;
+      const res = await this.api(id, 'alt=media', { Range: `bytes=${start}-${end}` });
+      const part = await res.blob();
+      if (!part.size) throw new Error('download interrompido');
+      parts.push(part);
+      start += part.size;
+      onProgress(Math.min(1, start / size));
+    }
+    const type = info.mimeType === 'video/quicktime' ? 'video/mp4' : info.mimeType;
+    return new File(parts, info.name, { type });
+  },
+};
+const backFromGoogle = GOOGLE.receive();
+
+'use strict';
 // ---------- Aulas particulares ----------
 // A lista (nomes e endereços no Google Drive) é importada de um arquivo e fica só neste aparelho.
 // Os vídeos continuam no Drive e só abrem para quem tem permissão lá.
@@ -1170,9 +1237,6 @@ const offlineKey = id => 'offline:' + id;
 const mega = n => (n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB');
 const storedFile = async key => (await tx('arquivos', 'readonly', o => o.get(key)))?.file;
 let lessonUrl = '';
-// No iPhone/iPad o player do Drive não recebe o login do Google dentro do app: abre fora.
-const NO_EMBED = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
 async function keepLesson(lesson, file) {
   const key = offlineKey(lesson.id);
   navigator.storage?.persist?.(); // pede ao celular para não limpar sozinho
@@ -1191,6 +1255,24 @@ function localMedia(lesson, meta, file) {
   if (type.startsWith('image')) return h('img', { src: lessonUrl, alt: lesson.t });
   if (type === 'application/pdf') return h('iframe', { src: lessonUrl, title: lesson.t });
   return h('a', { class: 'button', href: lessonUrl, download: meta.nome }, 'Abrir arquivo');
+}
+
+// Online: o vídeo vem pelo service worker; os outros formatos são baixados só para exibir.
+function remoteMedia(lesson, reopen) {
+  const box = h('div');
+  const fail = () => box.replaceChildren(h('p', {}, 'Não consegui abrir aqui. Confira a internet e se esta conta Google tem acesso à aula.'),
+    h('button', { onclick: () => { GOOGLE.logout(); reopen(lesson); } }, 'Entrar com outra conta'));
+  const video = h('video', { src: 'drive-video/' + lesson.id, controls: true, playsInline: true, preload: 'metadata', onerror: async () => {
+    // não é vídeo (PDF, imagem, áudio) ou o acesso falhou
+    try {
+      const info = await (await GOOGLE.api(lesson.id, 'fields=name,mimeType,size')).json();
+      if (info.mimeType.startsWith('video') || +info.size > 40e6) return fail();
+      const file = await GOOGLE.download(lesson.id, () => {});
+      box.replaceChildren(localMedia(lesson, { nome: file.name, tipo: file.type }, file));
+    } catch (e) { console.error(e); fail(); }
+  } });
+  box.append(video);
+  return box;
 }
 
 async function renderLessons(el, done, section) {
@@ -1231,33 +1313,45 @@ async function renderLessons(el, done, section) {
     if (current !== lesson) return;
     el.querySelectorAll('.aula.on').forEach(b => b.classList.remove('on'));
     rows.get(lesson.id)?.classList.add('on');
-    const picker = h('input', { type: 'file', class: 'guardar', hidden: true, onchange: async () => {
-      if (!picker.files[0]) return;
-      toast('Guardando a aula. Não feche o app.');
-      try {
-        offline.set(key, await keepLesson(lesson, picker.files[0]));
-        toast('Aula guardada. Agora funciona sem internet.');
-        paint(lesson); update(); open(lesson);
-      } catch (e) { console.error(e); toast('Não coube ou não consegui guardar. Libere espaço e tente de novo.'); }
-    } });
-    const actions = meta
-      ? [h('p', { class: 'mute' }, `📱 No aparelho (${mega(meta.tamanho)}): funciona sem internet.`),
+    const closeButton = h('button', { class: 'ghost', onclick: close }, 'Fechar');
+    const drive = h('a', { class: 'button', href: url + '/view', target: '_blank', rel: 'noopener' }, '↗ Abrir no Drive');
+    let media, actions;
+    if (meta) {
+      media = localMedia(lesson, meta, file);
+      actions = [h('p', { class: 'mute' }, `📱 No aparelho (${mega(meta.tamanho)}): funciona sem internet.`),
         h('div', { class: 'row' },
           h('button', { class: 'danger', onclick: async () => {
             if (!confirm('Apagar esta aula do aparelho? Ela continua disponível online.')) return;
             await DB.del('estudo', key); offline.delete(key); toast('Apagada do aparelho.'); paint(lesson); update(); open(lesson);
-          } }, '🗑 Apagar do aparelho'),
-          h('button', { class: 'ghost', onclick: close }, 'Fechar'))]
-      : [h('div', { class: 'row' }, NO_EMBED ? null : h('a', { class: 'button', href: url + '/view', target: '_blank', rel: 'noopener' }, '↗ Abrir no Drive'), h('button', { class: 'ghost', onclick: close }, 'Fechar')),
-        h('div', { class: 'baixar' }, h('b', {}, 'Ver sem internet'),
-          h('a', { class: 'button', href: 'https://drive.google.com/uc?export=download&id=' + lesson.id, target: '_blank', rel: 'noopener' }, '1. ⬇ Baixar do Drive'),
-          h('button', { onclick: () => picker.click() }, '2. 📱 Colocar no app'), picker,
-          h('p', { class: 'mute' }, 'Depois do passo 2, apague a cópia que ficou em Downloads, no app Arquivos, para não ocupar o dobro.'))];
-    player.replaceChildren(h('div', { class: 'card player-aula' }, h('b', {}, lesson.t),
-      meta ? localMedia(lesson, meta, file) : NO_EMBED
-        ? h('a', { class: 'assistir', href: url + '/view', target: '_blank', rel: 'noopener' }, '▶', h('span', {}, 'Assistir (abre o Drive)'))
-        : h('iframe', { src: url + '/preview', allow: 'autoplay; fullscreen', allowFullscreen: true, title: lesson.t }),
-      ...actions));
+          } }, '🗑 Apagar do aparelho'), closeButton)];
+    } else if (!GOOGLE.token()) {
+      media = h('button', { class: 'assistir', onclick: () => GOOGLE.login() }, '▶', h('span', {}, 'Entrar com Google para assistir'));
+      actions = [h('p', { class: 'mute' }, 'Use a conta que tem acesso às aulas. O acesso dura cerca de 1 hora; depois é só tocar de novo.'),
+        h('div', { class: 'row' }, drive, closeButton)];
+    } else {
+      await GOOGLE.share();
+      await navigator.serviceWorker?.ready;
+      if (current !== lesson) return;
+      media = remoteMedia(lesson, open);
+      const progress = h('progress', { max: 1, value: 0, hidden: true });
+      const status = h('p', { class: 'mute' });
+      const button = h('button', { class: 'primary', onclick: async () => {
+        button.disabled = true; progress.hidden = false; status.textContent = 'Baixando… deixe o app aberto.';
+        try {
+          const got = await GOOGLE.download(lesson.id, f => { progress.value = f; status.textContent = `Baixando… ${Math.round(f * 100)}%. Deixe o app aberto.`; });
+          offline.set(key, await keepLesson(lesson, got));
+          toast(`"${lesson.t}" baixada. Funciona sem internet.`);
+          paint(lesson); update(); if (current === lesson) open(lesson);
+        } catch (e) {
+          console.error(e);
+          button.disabled = false; progress.hidden = true;
+          status.textContent = e.status === 401 ? 'O acesso venceu. Feche e abra a aula para entrar de novo.'
+            : e.name === 'QuotaExceededError' ? 'Não há espaço no aparelho.' : 'Não consegui baixar. Confira a internet e tente de novo.';
+        }
+      } }, '⬇ Baixar para ver sem internet');
+      actions = [h('div', { class: 'baixar' }, button, progress, status), h('div', { class: 'row' }, drive, closeButton)];
+    }
+    player.replaceChildren(h('div', { class: 'card player-aula' }, h('b', {}, lesson.t), media, ...actions));
     player.scrollIntoView({ behavior: 'smooth' });
   };
   update();
@@ -1427,7 +1521,7 @@ function studyMetro(start) {
 }
 
 TABS.estudo = {
-  part: 'trilha',
+  part: backFromGoogle ? 'aulas' : 'trilha',
   open: new Set(), // seções abertas, para continuar de onde parou
   leave() { Study.stopAll(); },
   async render(el) {
@@ -2620,6 +2714,7 @@ $('#btn-export').onclick = () => exportBackup();
 $('#inp-import').onchange = e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; };
 window.onhashchange = () => { const n = location.hash.slice(1); if (n !== window.current) show(n); };
 navigator.storage?.persist?.(); // pede ao navegador para não apagar os dados sozinho
+GOOGLE.share();
 show(location.hash.slice(1));
 if (location.protocol.startsWith('http')) navigator.serviceWorker?.register('sw.js');
 </script>

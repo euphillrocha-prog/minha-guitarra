@@ -103,5 +103,5 @@ function renderTechniques(el, done, check, section) {
       h('p', {}, how), h('p', {}, h('b', {}, 'Para soar limpo: '), clean),
       ...exercises.map(tabBlock), check(key, 'Já domino', on => { title.firstChild.textContent = (on ? '✅ ' : '') + name; }),
     ]);
-  }))));
+  }))), h('p', { class: 'mute' }, 'Som: guitarra gravada pela Karoryfer (tonejs-instruments), licença CC-BY 3.0.'));
 }

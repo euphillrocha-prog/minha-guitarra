@@ -118,7 +118,9 @@ function chordSvg(frets) {
 function strum(frets) {
   wakeAudio();
   frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null).forEach((midi, i) => {
-    const t = audioCtx.currentTime + i * 0.035, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    const t = audioCtx.currentTime + i * 0.035;
+    if (Guitar.ready) return Guitar.play(midi, t, 2.2, { vol: 0.55 });
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
     o.type = 'triangle';
     o.frequency.value = freqOf(midi);
     g.gain.setValueAtTime(0.18, t);

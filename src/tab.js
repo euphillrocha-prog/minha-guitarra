@@ -45,6 +45,11 @@ const TabPlayer = {
     return open + n.fret + (n.harm === '°' ? 12 : 0);
   },
   pluck(n, t, dur) {
+    if (Guitar.ready) {
+      const midi = n.fret === 'x' ? STRING_MIDI[n.string - 1] : this.midi(n);
+      this.nodes.push(...Guitar.play(midi, t, dur, { soft: n.how === 'h' || n.how === 'p', slide: n.how === '/', mute: n.mute, dead: n.fret === 'x', harm: !!n.harm, bend: n.bend, vib: n.vib }));
+      return;
+    }
     const gain = audioCtx.createGain();
     gain.connect(audioCtx.destination);
     const soft = n.how === 'h' || n.how === 'p';

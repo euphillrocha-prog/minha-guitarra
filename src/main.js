@@ -6,5 +6,6 @@ $('#inp-import').onchange = e => { if (e.target.files[0]) importBackup(e.target.
 window.onhashchange = () => { const n = location.hash.slice(1); if (n !== window.current) show(n); };
 navigator.storage?.persist?.(); // pede ao navegador para não apagar os dados sozinho
 GOOGLE.share();
+if (location.protocol.startsWith('http')) Guitar.load();
 show(location.hash.slice(1));
 if (location.protocol.startsWith('http')) navigator.serviceWorker?.register('sw.js');

@@ -103,7 +103,11 @@ const Backing = {
           if (b % 2 === 0) this.hit(next, 120, 'sine', 0.6, 0.15, 500).frequency.exponentialRampToValueAtTime(45, next + 0.12);
           else this.hit(next, 190, 'triangle', 0.25, 0.09, 3000);
           this.hit(next, freqOf(36 + c.root), 'triangle', 0.3, beatLength * 0.9, 600);
-          if (b % 2 === 0) c.tones.forEach(t => this.hit(next + 0.01, freqOf(52 + ((c.root - 4 + 12) % 12) + t), 'sawtooth', 0.05, beatLength * 1.8, 1400));
+          if (b % 2 === 0) c.tones.forEach((t, k) => {
+            const midi = 52 + ((c.root - 4 + 12) % 12) + t;
+            if (Guitar.ready) Guitar.play(midi, next + 0.01 + k * 0.015, beatLength * 1.6, { vol: 0.22 });
+            else this.hit(next + 0.01, freqOf(midi), 'sawtooth', 0.05, beatLength * 1.8, 1400);
+          });
           if (b === 0) this.pending.push(setTimeout(() => onChord(i), Math.max(0, (next - audioCtx.currentTime) * 1000)));
         }
         next += beatLength; beat++;

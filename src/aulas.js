@@ -13,6 +13,8 @@ const offlineKey = id => 'offline:' + id;
 const mega = n => (n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB');
 const storedFile = async key => (await tx('arquivos', 'readonly', o => o.get(key)))?.file;
 let lessonUrl = '';
+// No iPhone/iPad o player do Drive não recebe o login do Google dentro do app: abre fora.
+const NO_EMBED = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 async function keepLesson(lesson, file) {
   const key = offlineKey(lesson.id);
@@ -89,13 +91,15 @@ async function renderLessons(el, done, section) {
             await DB.del('estudo', key); offline.delete(key); toast('Apagada do aparelho.'); paint(lesson); update(); open(lesson);
           } }, '🗑 Apagar do aparelho'),
           h('button', { class: 'ghost', onclick: close }, 'Fechar'))]
-      : [h('div', { class: 'row' }, h('a', { class: 'button', href: url + '/view', target: '_blank', rel: 'noopener' }, '↗ Abrir no Drive'), h('button', { class: 'ghost', onclick: close }, 'Fechar')),
+      : [h('div', { class: 'row' }, NO_EMBED ? null : h('a', { class: 'button', href: url + '/view', target: '_blank', rel: 'noopener' }, '↗ Abrir no Drive'), h('button', { class: 'ghost', onclick: close }, 'Fechar')),
         h('div', { class: 'baixar' }, h('b', {}, 'Ver sem internet'),
           h('a', { class: 'button', href: 'https://drive.google.com/uc?export=download&id=' + lesson.id, target: '_blank', rel: 'noopener' }, '1. ⬇ Baixar do Drive'),
           h('button', { onclick: () => picker.click() }, '2. 📱 Colocar no app'), picker,
           h('p', { class: 'mute' }, 'Depois do passo 2, apague a cópia que ficou em Downloads, no app Arquivos, para não ocupar o dobro.'))];
     player.replaceChildren(h('div', { class: 'card player-aula' }, h('b', {}, lesson.t),
-      meta ? localMedia(lesson, meta, file) : h('iframe', { src: url + '/preview', allow: 'autoplay; fullscreen', allowFullscreen: true, title: lesson.t }),
+      meta ? localMedia(lesson, meta, file) : NO_EMBED
+        ? h('a', { class: 'assistir', href: url + '/view', target: '_blank', rel: 'noopener' }, '▶', h('span', {}, 'Assistir (abre o Drive)'))
+        : h('iframe', { src: url + '/preview', allow: 'autoplay; fullscreen', allowFullscreen: true, title: lesson.t }),
       ...actions));
     player.scrollIntoView({ behavior: 'smooth' });
   };

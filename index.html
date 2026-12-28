@@ -125,11 +125,6 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .shapes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:10px}
 .shapes .card{margin:0;text-align:center;padding:6px}.shapes .chord-svg{width:100%;margin:0}
 .result{font-size:44px;font-weight:700;color:var(--acc);line-height:1.2}
-.neck{display:grid;grid-template-columns:repeat(6,1fr);max-width:330px;margin:10px auto}
-.neck button{height:40px;border-radius:0;padding:0;position:relative;border:none;background:linear-gradient(90deg,transparent calc(50% - 1px),#8a857a calc(50% - 1px),#8a857a calc(50% + 1px),transparent calc(50% + 1px));border-bottom:2px solid #55514a}
-.neck .open{height:36px;background:none;border-bottom:5px solid #ddd8cc;font-size:18px}
-.neck .cell span{display:inline-flex;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#1b1305;font-weight:700;align-items:center;justify-content:center;position:relative}
-.neck .cell small{position:absolute;left:0;top:2px;color:var(--mute);font-size:11px}
 #tab-dicionario .card.row button{flex:1;min-width:90px;padding-left:6px;padding-right:6px;font-size:15px}
 .subtabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:12px}
 .subtabs button{padding:8px 0;font-size:11px;min-width:0}
@@ -171,6 +166,36 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 #mais{position:fixed;right:8px;bottom:calc(var(--nav) + 8px);display:flex;flex-direction:column;gap:4px;padding:6px;min-width:190px;background:#1b1b1b;border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px #000a;z-index:40}
 #mais button{display:flex;align-items:center;gap:12px;border:0;background:none;color:#a9a9a9;padding:10px 12px}
 #mais button.on{color:#fff;background:#2a2a2a}
+/* dicionário */
+.dictionary{display:grid;gap:10px;align-items:start}
+@media(min-width:760px){.dictionary{grid-template-columns:330px 1fr}}
+.dictionary>*{min-width:0;margin:0}
+.dictionary input{width:100%}
+.editor{display:flex;gap:6px;justify-content:center;margin-top:12px}
+.mover{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.mover button{width:38px;height:38px;padding:0}
+.mini{position:relative;width:26px;height:130px;border-radius:3px;background:repeating-linear-gradient(0deg,#55514a 0 1px,transparent 1px 6px)}
+.mini i{position:absolute;left:0;right:0;height:24%;border:2px solid #f07427;background:#f0742733;border-radius:3px}
+.board{display:grid;grid-template-columns:24px repeat(6,40px);align-items:center;justify-items:stretch}
+.board .string{text-align:center;color:var(--mute);font-size:20px;padding-bottom:4px}
+.board .num{color:var(--mute);font-size:17px;text-align:right;padding-right:6px}
+.board .cell{height:48px;border:0;border-radius:0;padding:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,transparent calc(50% - 1px),#77736c calc(50% - 1px),#77736c calc(50% + 1px),transparent calc(50% + 1px));border-bottom:3px solid #44413c}
+.board .cell span{width:30px;height:30px;border-radius:50%;background:var(--text)}
+.board .mark{justify-self:center;width:26px;height:26px;margin-top:10px;padding:0;border-radius:50%;border:5px solid var(--text);background:none}
+.board .mark.bass{background:var(--text)}
+.board .mark.muted{border-color:transparent;font-size:20px;line-height:1}
+.found{text-align:center;min-height:32px;font-size:22px;font-weight:700;color:#f07427;margin:6px 0}
+.actions button{flex:1;padding:12px}
+button.go{background:#f07427;border-color:#f07427;color:#fff;font-weight:700}
+button.save{width:100%;margin-top:8px}
+.chord-title{font-size:30px;font-weight:700}
+.inversions,.suggest{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.inversions button{border:0;background:none;color:#f07427;font-weight:700;padding:4px 6px}
+.inversions button.on{color:var(--text)}
+.suggest button{padding:4px 10px;font-size:14px}
+.results .shapes{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));margin-top:14px}
+.results .shape{background:none;border:0;padding:4px 0}
+.shapes .shape b{color:#f07427}
 </style>
 </head>
 <body>
@@ -733,6 +758,7 @@ function scoreShape(frets, c, want, optional) {
     (barre ? 2 : 0) - (innerMute ? 14 : 0) - (span > 2 && min < 3 ? 2 : 0);
 }
 
+// Desenho do acorde: número dos dedos, pestana e, embaixo, as cordas (● baixo, ○ toca, ✕ não toca).
 function chordSvg(frets) {
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs, text) => {
@@ -741,18 +767,31 @@ function chordSvg(frets) {
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const svg = el('svg', { viewBox: '0 0 150 170', class: 'chord-svg' });
+  const svg = el('svg', { viewBox: '0 0 150 190', class: 'chord-svg' });
   const pressed = frets.filter(f => f > 0);
-  const start = Math.max(...pressed, 0) <= 4 ? 1 : Math.min(...pressed);
-  const x = s => 30 + s * 20, y = r => 35 + r * 30;
-  for (let s = 0; s < 6; s++) svg.append(el('line', { x1: x(s), y1: y(0), x2: x(s), y2: y(4), stroke: 'currentColor', 'stroke-width': 1 }));
-  for (let r = 0; r <= 4; r++) svg.append(el('line', { x1: x(0), y1: y(r), x2: x(5), y2: y(r), stroke: 'currentColor', 'stroke-width': r === 0 && start === 1 ? 5 : 1 }));
-  if (start > 1) svg.append(el('text', { x: 4, y: y(0) + 20, fill: 'currentColor', 'font-size': 13 }, start + 'ª'));
+  const start = Math.max(...pressed, 0) <= 5 ? 1 : Math.min(...pressed);
+  const x = s => 34 + s * 20, y = r => 14 + r * 29;
+  for (let s = 0; s < 6; s++) svg.append(el('line', { x1: x(s), y1: y(0), x2: x(s), y2: y(5), stroke: '#77736c', 'stroke-width': 2 }));
+  for (let r = 0; r <= 5; r++) svg.append(el('line', { x1: x(0), y1: y(r), x2: x(5), y2: y(r), stroke: '#55514a', 'stroke-width': 1.5 }));
+  if (start === 1) svg.append(el('rect', { x: x(0) - 1, y: y(0) - 6, width: 102, height: 7, rx: 3, fill: '#8a857a' }));
+  else svg.append(el('text', { x: 14, y: y(0) + 20, fill: 'var(--mute)', 'font-size': 16, 'text-anchor': 'middle' }, start));
+  const hand = fingering(frets) || { fingers: [], barre: null };
+  const dot = (s, fret, finger) => {
+    const cy = y(fret - start) + 14.5;
+    svg.append(el('circle', { cx: x(s), cy, r: 9.5, fill: 'var(--text)' }));
+    if (finger) svg.append(el('text', { x: x(s), y: cy + 4.5, fill: '#121214', 'font-size': 13, 'font-weight': 700, 'text-anchor': 'middle' }, finger));
+  };
+  const { barre } = hand;
+  if (barre) {
+    const cy = y(barre.fret - start) + 14.5;
+    svg.append(el('rect', { x: x(barre.from) - 8, y: cy - 7, width: x(barre.to) - x(barre.from) + 16, height: 14, rx: 7, fill: 'var(--text)' }));
+  }
+  frets.forEach((f, s) => { if (f > 0 && !(barre && f === barre.fret && s >= barre.from && s <= barre.to)) dot(s, f, hand.fingers[s]); });
+  const bass = frets.findIndex(f => f >= 0);
   frets.forEach((f, s) => {
-    if (f <= 0) svg.append(el('text', { x: x(s), y: 24, fill: 'currentColor', 'font-size': 14, 'text-anchor': 'middle' }, f < 0 ? '✕' : '○'));
-    else svg.append(el('circle', { cx: x(s), cy: y(f - start) + 15, r: 8, fill: 'var(--acc)' }));
+    if (f < 0) svg.append(el('text', { x: x(s), y: 180, fill: 'var(--text)', 'font-size': 15, 'text-anchor': 'middle' }, '✕'));
+    else svg.append(el('circle', { cx: x(s), cy: 175, r: 5, fill: s === bass ? 'var(--text)' : 'none', stroke: 'var(--text)', 'stroke-width': 2 }));
   });
-  'EADGBE'.split('').forEach((n, s) => svg.append(el('text', { x: x(s), y: 168, fill: 'var(--mute)', 'font-size': 11, 'text-anchor': 'middle' }, n)));
   return svg;
 }
 
@@ -2418,74 +2457,159 @@ function identifyChord(frets) {
   return found.sort((a, b) => a.score - b.score).map(f => f.name).slice(0, 4);
 }
 
+// Dedos de um desenho: pestana (se houver) e o número de cada corda. null se não couber na mão.
+function fingering(frets) {
+  const pressed = frets.map((f, s) => ({ f, s })).filter(x => x.f > 0);
+  const fingers = [];
+  if (!pressed.length) return { fingers, barre: null };
+  const low = Math.min(...pressed.map(x => x.f));
+  const atLow = pressed.filter(x => x.f === low).map(x => x.s);
+  const from = atLow[0], to = atLow[atLow.length - 1];
+  const barre = atLow.length > 1 && (pressed.length > 4 || to - from >= 3) && frets.slice(from, to + 1).every(f => f >= low)
+    ? { fret: low, from, to } : null;
+  let n = barre ? 1 : 0;
+  pressed.filter(x => !barre || x.f > low).sort((a, b) => a.f - b.f || a.s - b.s).forEach(x => (fingers[x.s] = ++n));
+  return n > 4 ? null : { fingers, barre };
+}
+
+// Posições de um acorde pelo braço inteiro, da mais grave para a mais aguda.
+function allShapes(name, limit = 25) {
+  const c = parseChord(name);
+  if (!c) return [];
+  const want = [...new Set(c.tones.map(t => (c.root + t) % 12))];
+  const allowed = new Set([...want, c.bass]);
+  const fifth = (c.root + 7) % 12;
+  const found = [], seen = new Set();
+  for (let p = 1; p <= 18; p++) {
+    const options = OPEN_STRINGS.map(open => [-1, 0, p, p + 1, p + 2, p + 3]
+      .filter(f => f < 0 || (allowed.has((open + f) % 12) && (f > 0 || p === 1))));
+    const here = [], frets = [];
+    const walk = i => {
+      if (i < 6) { for (const f of options[i]) { frets[i] = f; walk(i + 1); } return; }
+      const first = frets.findIndex(f => f >= 0);
+      if (first < 0) return;
+      let last = 5;
+      while (frets[last] < 0) last--;
+      const played = frets.slice(first, last + 1);
+      if (played.includes(-1) || played.length < Math.min(4, want.length + 1)) return; // sem corda muda no meio
+      const pressed = played.filter(f => f > 0);
+      if (!pressed.length || Math.min(...pressed) !== p) return;
+      const notes = frets.map((f, s) => (f < 0 ? null : OPEN_STRINGS[s] + f)).filter(n => n !== null);
+      if (Math.min(...notes) % 12 !== c.bass) return;
+      if (want.some(n => !(want.length >= 4 && n === fifth) && !notes.some(x => x % 12 === n))) return;
+      const hand = fingering(frets);
+      if (!hand) return;
+      const used = hand.fingers.filter(Boolean).length + (hand.barre ? 1 : 0);
+      here.push({ frets: [...frets], first, score: played.length * 3 - used - (Math.max(...pressed) - p) * 2 });
+    };
+    walk(0);
+    // até dois desenhos por casa, com o baixo em cordas diferentes
+    const strings = new Set();
+    for (const o of here.sort((a, b) => b.score - a.score)) {
+      const key = o.frets.join();
+      if (strings.has(o.first) || seen.has(key)) continue;
+      strings.add(o.first); seen.add(key); found.push(o.frets);
+      if (strings.size === 2) break;
+    }
+  }
+  return found.slice(0, limit);
+}
+
+const NOTE_WORDS = { C: 'dó', D: 'ré', E: 'mi', F: 'fá', G: 'sol', A: 'lá', B: 'si' };
+const QUALITY_WORDS = {
+  '': '', m: 'menor', 5: 'com quinta (power chord)', 7: 'com sétima', m7: 'menor com sétima', '7M': 'com sétima maior',
+  sus4: 'com quarta suspensa', sus2: 'com segunda suspensa', add9: 'com nona', 'm(add9)': 'menor com nona', 6: 'com sexta', m6: 'menor com sexta',
+  'm(b5)': 'menor com quinta diminuta', '°': 'diminuto', 'm7(b5)': 'meio diminuto', '+': 'aumentado', 'm(7M)': 'menor com sétima maior',
+};
+function chordWords(name) {
+  const m = name.match(/^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/);
+  if (!m) return '';
+  const word = (n, a) => NOTE_WORDS[n] + (a === '#' ? ' sustenido' : a === 'b' ? ' bemol' : '');
+  return [word(m[1], m[2]), QUALITY_WORDS[m[3]] || '', m[4] ? 'com baixo em ' + word(m[4], m[5]) : ''].filter(Boolean).join(' ');
+}
+
+// "f#m" -> "F#m", "g*" -> "G°", "d/f#" -> "D/F#"
+function typedName(text) {
+  let name = text.replace(/\s+/g, '').replace(/\*/g, '°');
+  name = name.charAt(0).toUpperCase() + name.slice(1);
+  return name.replace(/\/([a-g])/, (_, n) => '/' + n.toUpperCase());
+}
+
+const EMPTY_NECK = [0, 0, 0, 0, 0, 0];
 TABS.dicionario = {
-  mode: 'desenho',
-  frets: [-1, -1, -1, -1, -1, -1], // da 6ª para a 1ª corda
+  mode: 'acordes',
+  frets: [...EMPTY_NECK], // da 6ª para a 1ª corda
   start: 1,
   query: '',
+  name: 'C',
   render(el) {
     const body = h('div');
     const tab = (mode, label) => h('button', { class: this.mode === mode ? 'on' : '', onclick: () => { this.mode = mode; this.render(el); } }, label);
     el.replaceChildren(h('h2', {}, 'Dicionário de acordes'),
-      h('div', { class: 'row card' }, tab('desenho', '✍️ Desenhar'), tab('nome', '🔎 Digitar'), tab('worship', '✨ Worship')), body);
-    if (this.mode === 'desenho') this.drawMode(body); else if (this.mode === 'nome') this.nameMode(body); else renderWorship(body);
+      h('div', { class: 'row card' }, tab('acordes', '🎸 Acordes'), tab('worship', '✨ Worship')), body);
+    if (this.mode === 'worship') renderWorship(body); else this.drawDictionary(body);
   },
-  drawMode(body) {
-    const paint = () => {
-      const set = (s, f) => { this.frets[s] = f; paint(); };
-      const names = identifyChord(this.frets);
-      const cells = [];
-      this.frets.forEach((f, s) => cells.push(h('button', { class: 'open', onclick: () => set(s, f === 0 ? -1 : 0), title: 'Corda solta ou muda' }, f === 0 ? '○' : f < 0 ? '✕' : '')));
-      for (let fret = this.start; fret < this.start + 5; fret++) {
-        this.frets.forEach((f, s) => cells.push(h('button', { class: 'cell', 'data-s': s, 'data-f': fret, title: `${6 - s}ª corda, casa ${fret}`,
-          onclick: () => set(s, f === fret ? -1 : fret) }, f === fret ? h('span', {}, NOTES[(OPEN_STRINGS[s] + fret) % 12]) : (s === 0 ? h('small', {}, String(fret)) : ''))));
-      }
-      const notes = this.frets.map((f, s) => (f < 0 ? null : NOTES[(OPEN_STRINGS[s] + f) % 12])).filter(Boolean);
-      body.replaceChildren(
-        h('div', { class: 'card', style: 'text-align:center' },
-          h('div', { class: 'result' }, names[0] || (notes.length ? '?' : '—')),
-          h('div', { class: 'mute' }, !notes.length ? 'Toque nas casas para montar o acorde.' : (names[0] ? 'Notas: ' + notes.join('  ') : 'Não reconheci essas notas como um acorde.')),
-          names.length > 1 ? h('div', { class: 'mute' }, 'Também pode ser: ' + names.slice(1).join(', ')) : null,
-          h('div', { class: 'neck' }, cells),
-          h('div', { class: 'row', style: 'justify-content:center' },
-            h('button', { onclick: () => { this.start = Math.max(1, this.start - 1); paint(); } }, '‹'),
-            h('span', { class: 'mute' }, `casas ${this.start} a ${this.start + 4}`),
-            h('button', { onclick: () => { this.start = Math.min(12, this.start + 1); paint(); } }, '›'),
-            h('button', { class: 'primary', onclick: () => strum(this.frets) }, '🔊 Ouvir'),
-            h('button', { onclick: () => (notes.length ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Monte o acorde primeiro.')) }, '💾 Salvar'),
-            h('button', { onclick: () => { this.frets = [-1, -1, -1, -1, -1, -1]; this.start = 1; paint(); } }, 'Limpar')),
-          h('p', { class: 'mute' }, 'No topo: ✕ é corda que não toca e ○ é corda solta. Toque para trocar.')));
-    };
-    paint();
-  },
-  nameMode(body) {
-    const result = h('div');
-    // um desenho com o nome em cima; tocar no cartão faz ouvir (ou abre o acorde, nas sugestões)
-    const card = (name, frets, hint, onclick) => h('button', { class: 'card shape', onclick },
-      h('b', {}, name), chordSvg(frets), h('span', { class: 'mute' }, hint));
-    const search = text => {
-      this.query = text;
-      let name = text.replace(/\s+/g, '').replace(/\*/g, '°'); // * vale como o ° de diminuto
-      name = name.charAt(0).toUpperCase() + name.slice(1);
-      name = name.replace(/\/([a-g])/, (_, n) => '/' + n.toUpperCase());
-      if (!name) return result.replaceChildren(h('p', { class: 'mute' }, 'Comece a digitar: G, Am, G7, D/F#, C7M, Bm7(b5). Para diminuto use *, como G*.'));
+  drawDictionary(body) {
+    const results = h('div', { class: 'card results' }), neck = h('div');
+    const open = name => { this.name = name; this.query = ''; input.value = ''; show(); };
+    const show = () => {
+      const typed = typedName(this.query), name = typed || this.name;
+      const shapes = allShapes(name);
+      const others = typed ? suggestions(typed).filter(x => x !== typed).slice(0, 24) : [];
       const out = [];
-      const c = parseChord(name), shapes = c ? chordShapes(name) : [];
       if (shapes.length) {
-        out.push(h('p', { class: 'mute' }, 'Notas: ' + [...new Set([c.bass, ...c.tones.map(t => (c.root + t) % 12)])].map(n => NOTES[n]).join('  ')),
-          h('div', { class: 'shapes' }, shapes.map(frets => card(name, frets, '🔊 ouvir', () => strum(frets)))));
+        const root = name.split('/')[0], c = parseChord(root);
+        const basses = [...new Set(c.tones.slice(1, 4).map(t => (c.root + t) % 12))].filter(n => n !== c.root);
+        const inversions = [root, ...basses.map(n => `${root}/${(root[1] === '#' ? NOTES : BASS)[n]}`)];
+        out.push(h('div', { class: 'chord-title' }, name), h('div', { class: 'mute' }, chordWords(name)),
+          h('div', { class: 'inversions' }, h('span', { class: 'mute' }, 'Inversões: '),
+            inversions.map(n => h('button', { class: n === name ? 'on' : '', onclick: () => open(n) }, n))));
       }
-      const others = suggestions(name).filter(x => x !== name)
-        .map(x => [x, chordShapes(x)[0]]).filter(x => x[1]);
-      if (others.length) {
-        out.push(h('h3', {}, `Outros que começam com "${name}"`),
-          h('div', { class: 'shapes' }, others.map(([x, frets]) => card(x, frets, 'ver mais formas', () => { input.value = x; search(x); input.scrollIntoView(); }))));
+      if (others.length) out.push(h('div', { class: 'suggest' }, others.map(n => h('button', { onclick: () => open(n) }, n))));
+      if (shapes.length) {
+        out.push(h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'shape', title: 'Ouvir e ver o dedilhado', onclick: () => { strum(frets); openShape(name, frets); } },
+          h('b', {}, name), chordSvg(frets)))));
       }
-      result.replaceChildren(...(out.length ? out : [h('p', { class: 'mute' }, `Não reconheci "${name}". Use a cifra, como C, F#m ou A7M.`)]));
+      if (!out.length) out.push(h('p', { class: 'mute' }, `Não reconheci "${name}". Use a cifra, como C, F#m ou A7M.`));
+      results.replaceChildren(...out);
     };
-    const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde, ex.: F#m7', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false, oninput: () => search(input.value) });
-    body.replaceChildren(h('div', { class: 'card' }, input), result);
-    search(this.query);
+    const paint = () => {
+      const sounding = this.frets.map((f, s) => (f < 0 ? null : OPEN_STRINGS[s] + f)).filter(n => n !== null);
+      const bass = this.frets.findIndex(f => f >= 0);
+      const touched = this.frets.some(f => f > 0);
+      const names = touched ? identifyChord(this.frets) : [];
+      const move = step => { this.start = Math.min(17, Math.max(1, this.start + step)); paint(); };
+      const set = (s, f) => { this.frets[s] = f; paint(); };
+      const cells = [];
+      for (let fret = this.start; fret < this.start + 5; fret++) {
+        cells.push(h('span', { class: 'num' }, String(fret)));
+        this.frets.forEach((f, s) => cells.push(h('button', { class: 'cell', 'data-s': s, 'data-f': fret, 'aria-label': `${6 - s}ª corda, casa ${fret}`,
+          onclick: () => set(s, f === fret ? 0 : fret) }, f === fret ? h('span', {}) : null)));
+      }
+      neck.replaceChildren(
+        h('div', { class: 'editor' },
+          h('div', { class: 'mover' },
+            h('button', { onclick: () => move(-1), 'aria-label': 'Casas anteriores' }, '︿'),
+            h('div', { class: 'mini' }, h('i', { style: `top:${(this.start - 1) / 21 * 100}%` })),
+            h('button', { onclick: () => move(1), 'aria-label': 'Próximas casas' }, '﹀')),
+          h('div', { class: 'board' },
+            h('span'), 'EADGBE'.split('').map(n => h('span', { class: 'string' }, n)),
+            cells,
+            h('span'), this.frets.map((f, s) => h('button', { class: 'mark ' + (f < 0 ? 'muted' : s === bass ? 'bass' : 'on'), 'aria-label': `${6 - s}ª corda: ${f < 0 ? 'não toca' : 'toca'}`,
+              onclick: () => set(s, f < 0 ? 0 : -1) }, f < 0 ? '✕' : '')))),
+        h('div', { class: 'found' }, names[0] || (touched ? 'Não reconheci' : '')),
+        h('div', { class: 'row actions' },
+          h('button', { onclick: () => { this.frets = [...EMPTY_NECK]; this.start = 1; paint(); } }, 'Limpar'),
+          h('button', { class: 'go', onclick: () => {
+            if (!sounding.length || !names[0]) return toast('Marque no braço as notas do acorde.');
+            strum(this.frets); open(names[0]); results.scrollIntoView({ behavior: 'smooth' });
+          } }, 'Buscar acorde')),
+        h('button', { class: 'ghost save', onclick: () => (touched ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Marque o acorde primeiro.')) }, '💾 Ouvir e salvar este desenho'));
+    };
+    const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false,
+      oninput: () => { this.query = input.value; show(); } });
+    body.replaceChildren(h('div', { class: 'dictionary' }, h('div', { class: 'card' }, input, neck), results));
+    paint(); show();
   },
 };
 

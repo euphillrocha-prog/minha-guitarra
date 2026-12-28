@@ -92,6 +92,7 @@ function scoreShape(frets, c, want, optional) {
     (barre ? 2 : 0) - (innerMute ? 14 : 0) - (span > 2 && min < 3 ? 2 : 0);
 }
 
+// Desenho do acorde: número dos dedos, pestana e, embaixo, as cordas (● baixo, ○ toca, ✕ não toca).
 function chordSvg(frets) {
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs, text) => {
@@ -100,18 +101,31 @@ function chordSvg(frets) {
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const svg = el('svg', { viewBox: '0 0 150 170', class: 'chord-svg' });
+  const svg = el('svg', { viewBox: '0 0 150 190', class: 'chord-svg' });
   const pressed = frets.filter(f => f > 0);
-  const start = Math.max(...pressed, 0) <= 4 ? 1 : Math.min(...pressed);
-  const x = s => 30 + s * 20, y = r => 35 + r * 30;
-  for (let s = 0; s < 6; s++) svg.append(el('line', { x1: x(s), y1: y(0), x2: x(s), y2: y(4), stroke: 'currentColor', 'stroke-width': 1 }));
-  for (let r = 0; r <= 4; r++) svg.append(el('line', { x1: x(0), y1: y(r), x2: x(5), y2: y(r), stroke: 'currentColor', 'stroke-width': r === 0 && start === 1 ? 5 : 1 }));
-  if (start > 1) svg.append(el('text', { x: 4, y: y(0) + 20, fill: 'currentColor', 'font-size': 13 }, start + 'ª'));
+  const start = Math.max(...pressed, 0) <= 5 ? 1 : Math.min(...pressed);
+  const x = s => 34 + s * 20, y = r => 14 + r * 29;
+  for (let s = 0; s < 6; s++) svg.append(el('line', { x1: x(s), y1: y(0), x2: x(s), y2: y(5), stroke: '#77736c', 'stroke-width': 2 }));
+  for (let r = 0; r <= 5; r++) svg.append(el('line', { x1: x(0), y1: y(r), x2: x(5), y2: y(r), stroke: '#55514a', 'stroke-width': 1.5 }));
+  if (start === 1) svg.append(el('rect', { x: x(0) - 1, y: y(0) - 6, width: 102, height: 7, rx: 3, fill: '#8a857a' }));
+  else svg.append(el('text', { x: 14, y: y(0) + 20, fill: 'var(--mute)', 'font-size': 16, 'text-anchor': 'middle' }, start));
+  const hand = fingering(frets) || { fingers: [], barre: null };
+  const dot = (s, fret, finger) => {
+    const cy = y(fret - start) + 14.5;
+    svg.append(el('circle', { cx: x(s), cy, r: 9.5, fill: 'var(--text)' }));
+    if (finger) svg.append(el('text', { x: x(s), y: cy + 4.5, fill: '#121214', 'font-size': 13, 'font-weight': 700, 'text-anchor': 'middle' }, finger));
+  };
+  const { barre } = hand;
+  if (barre) {
+    const cy = y(barre.fret - start) + 14.5;
+    svg.append(el('rect', { x: x(barre.from) - 8, y: cy - 7, width: x(barre.to) - x(barre.from) + 16, height: 14, rx: 7, fill: 'var(--text)' }));
+  }
+  frets.forEach((f, s) => { if (f > 0 && !(barre && f === barre.fret && s >= barre.from && s <= barre.to)) dot(s, f, hand.fingers[s]); });
+  const bass = frets.findIndex(f => f >= 0);
   frets.forEach((f, s) => {
-    if (f <= 0) svg.append(el('text', { x: x(s), y: 24, fill: 'currentColor', 'font-size': 14, 'text-anchor': 'middle' }, f < 0 ? '✕' : '○'));
-    else svg.append(el('circle', { cx: x(s), cy: y(f - start) + 15, r: 8, fill: 'var(--acc)' }));
+    if (f < 0) svg.append(el('text', { x: x(s), y: 180, fill: 'var(--text)', 'font-size': 15, 'text-anchor': 'middle' }, '✕'));
+    else svg.append(el('circle', { cx: x(s), cy: 175, r: 5, fill: s === bass ? 'var(--text)' : 'none', stroke: 'var(--text)', 'stroke-width': 2 }));
   });
-  'EADGBE'.split('').forEach((n, s) => svg.append(el('text', { x: x(s), y: 168, fill: 'var(--mute)', 'font-size': 11, 'text-anchor': 'middle' }, n)));
   return svg;
 }
 

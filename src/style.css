@@ -113,11 +113,6 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .shapes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:10px}
 .shapes .card{margin:0;text-align:center;padding:6px}.shapes .chord-svg{width:100%;margin:0}
 .result{font-size:44px;font-weight:700;color:var(--acc);line-height:1.2}
-.neck{display:grid;grid-template-columns:repeat(6,1fr);max-width:330px;margin:10px auto}
-.neck button{height:40px;border-radius:0;padding:0;position:relative;border:none;background:linear-gradient(90deg,transparent calc(50% - 1px),#8a857a calc(50% - 1px),#8a857a calc(50% + 1px),transparent calc(50% + 1px));border-bottom:2px solid #55514a}
-.neck .open{height:36px;background:none;border-bottom:5px solid #ddd8cc;font-size:18px}
-.neck .cell span{display:inline-flex;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#1b1305;font-weight:700;align-items:center;justify-content:center;position:relative}
-.neck .cell small{position:absolute;left:0;top:2px;color:var(--mute);font-size:11px}
 #tab-dicionario .card.row button{flex:1;min-width:90px;padding-left:6px;padding-right:6px;font-size:15px}
 .subtabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:12px}
 .subtabs button{padding:8px 0;font-size:11px;min-width:0}
@@ -159,3 +154,33 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 #mais{position:fixed;right:8px;bottom:calc(var(--nav) + 8px);display:flex;flex-direction:column;gap:4px;padding:6px;min-width:190px;background:#1b1b1b;border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px #000a;z-index:40}
 #mais button{display:flex;align-items:center;gap:12px;border:0;background:none;color:#a9a9a9;padding:10px 12px}
 #mais button.on{color:#fff;background:#2a2a2a}
+/* dicionário */
+.dictionary{display:grid;gap:10px;align-items:start}
+@media(min-width:760px){.dictionary{grid-template-columns:330px 1fr}}
+.dictionary>*{min-width:0;margin:0}
+.dictionary input{width:100%}
+.editor{display:flex;gap:6px;justify-content:center;margin-top:12px}
+.mover{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.mover button{width:38px;height:38px;padding:0}
+.mini{position:relative;width:26px;height:130px;border-radius:3px;background:repeating-linear-gradient(0deg,#55514a 0 1px,transparent 1px 6px)}
+.mini i{position:absolute;left:0;right:0;height:24%;border:2px solid #f07427;background:#f0742733;border-radius:3px}
+.board{display:grid;grid-template-columns:24px repeat(6,40px);align-items:center;justify-items:stretch}
+.board .string{text-align:center;color:var(--mute);font-size:20px;padding-bottom:4px}
+.board .num{color:var(--mute);font-size:17px;text-align:right;padding-right:6px}
+.board .cell{height:48px;border:0;border-radius:0;padding:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,transparent calc(50% - 1px),#77736c calc(50% - 1px),#77736c calc(50% + 1px),transparent calc(50% + 1px));border-bottom:3px solid #44413c}
+.board .cell span{width:30px;height:30px;border-radius:50%;background:var(--text)}
+.board .mark{justify-self:center;width:26px;height:26px;margin-top:10px;padding:0;border-radius:50%;border:5px solid var(--text);background:none}
+.board .mark.bass{background:var(--text)}
+.board .mark.muted{border-color:transparent;font-size:20px;line-height:1}
+.found{text-align:center;min-height:32px;font-size:22px;font-weight:700;color:#f07427;margin:6px 0}
+.actions button{flex:1;padding:12px}
+button.go{background:#f07427;border-color:#f07427;color:#fff;font-weight:700}
+button.save{width:100%;margin-top:8px}
+.chord-title{font-size:30px;font-weight:700}
+.inversions,.suggest{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.inversions button{border:0;background:none;color:#f07427;font-weight:700;padding:4px 6px}
+.inversions button.on{color:var(--text)}
+.suggest button{padding:4px 10px;font-size:14px}
+.results .shapes{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));margin-top:14px}
+.results .shape{background:none;border:0;padding:4px 0}
+.shapes .shape b{color:#f07427}

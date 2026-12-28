@@ -55,3 +55,33 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--line);bor
 dialog form{display:flex;flex-direction:column;gap:10px}
 dialog::backdrop{background:#000a}
 @media(max-width:640px){nav button{flex-direction:column;align-items:center;gap:0;padding:6px 2px;font-size:18px}nav span{font-size:11px}.note{font-size:72px}}
+body.viewing{overflow:hidden}body.viewing #player{display:none}
+#viewer .bar .title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewer .controls{border-top:1px solid var(--line);border-bottom:none;flex-wrap:nowrap;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+#viewer .controls .primary{min-width:56px;font-size:20px}
+#viewer .controls .mute{white-space:nowrap}
+.seek{flex:1;min-width:0}
+.panel{padding:10px 12px;border-bottom:1px solid var(--line);background:var(--card);max-height:55vh;overflow:auto;font-size:14px}
+.panel .row{margin-bottom:8px}
+#pages.sheet{text-align:left;padding:14px max(12px,calc(50% - 450px)) 45vh;line-height:1.3}
+.sheet .gap{height:1em}
+.sheet .label{color:var(--mute);font-weight:700;text-transform:uppercase;font-size:.8em;margin:.6em 0 .2em}
+.sheet pre{font-size:.75em;line-height:1.25}
+.ln{margin-bottom:.45em;padding:2px 6px;border-left:3px solid transparent;border-radius:6px}
+.ln.now{background:#2a2418;border-left-color:var(--acc)}
+.ln.next{outline:2px dashed var(--acc)}
+.word{display:inline-block;vertical-align:bottom;white-space:pre}
+.seg{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:bottom}
+.lyr{white-space:pre;color:var(--text)}
+.lyr.sung{color:var(--acc);font-weight:600;text-shadow:0 0 12px #f2a93b55}
+.sheet .chord{background:none;border:none;padding:0 .35em 0 0;border-radius:4px;color:var(--acc);font-weight:700;font-size:1em;line-height:1.35;min-height:1.35em;white-space:pre}
+.sheet .ln>.chord{margin-right:1em}
+.sheet .chord.filler{color:var(--mute)}
+.sheet .chord.active{background:var(--acc);color:#1b1305;padding:0 .35em}
+.marking .ln{cursor:pointer}
+.mark-bar{border-top:1px solid var(--line)}
+.mark-bar .big{flex:1 1 100%;padding:14px;font-size:17px}
+.chord-dialog{text-align:center;width:min(300px,92vw)}
+.chord-svg{width:190px;max-width:100%;display:block;margin:0 auto 8px}
+.chord-dialog .row{margin-top:8px}
+textarea.mono{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;min-height:220px;white-space:pre}

@@ -106,6 +106,18 @@ const LESSONS = [
     'Treine o ouvido: cante a nota antes de tocar e tente tirar melodias simples sem olhar a cifra. Grave-se uma vez por semana e compare.']],
 ];
 
+function fretboard(root, shape) {
+  const r = NOTES.indexOf(root), set = SHAPES[shape];
+  const table = h('table', { class: 'fret' },
+    h('tr', {}, Array.from({ length: 16 }, (_, f) => h('th', {}, String(f)))),
+    [4, 11, 7, 2, 9, 4].map(open => h('tr', {}, Array.from({ length: 16 }, (_, f) => {
+      const n = (open + f) % 12, step = (n - r + 12) % 12;
+      return h('td', {}, set.includes(step) ? h('span', { class: 'dot' + (step ? '' : ' root') }, NOTES[n]) : '');
+    }))));
+  return [h('p', { class: 'mute' }, 'Notas: ' + set.map(x => NOTES[(r + x) % 12]).join('  ') + '  (laranja = tônica)'),
+    h('div', { class: 'scroll-x' }, table)];
+}
+
 TABS.estudo = {
   fret: { root: 'A', shape: 'Pentatônica menor' },
   async render(el) {
@@ -113,13 +125,6 @@ TABS.estudo = {
     const fretBox = h('div', { class: 'card' });
     const drawFret = () => {
       const { root, shape } = this.fret;
-      const r = NOTES.indexOf(root), set = SHAPES[shape];
-      const table = h('table', { class: 'fret' },
-        h('tr', {}, Array.from({ length: 16 }, (_, f) => h('th', {}, String(f)))),
-        [4, 11, 7, 2, 9, 4].map(open => h('tr', {}, Array.from({ length: 16 }, (_, f) => {
-          const n = (open + f) % 12, step = (n - r + 12) % 12;
-          return h('td', {}, set.includes(step) ? h('span', { class: 'dot' + (step ? '' : ' root') }, NOTES[n]) : '');
-        }))));
       const sel = (key, opts) => {
         const s = h('select', { onchange: e => { this.fret[key] = e.target.value; drawFret(); } }, opts.map(o => h('option', { value: o }, o)));
         s.value = this.fret[key];
@@ -127,8 +132,7 @@ TABS.estudo = {
       };
       fretBox.replaceChildren(
         h('div', { class: 'row' }, h('b', {}, 'Braço interativo'), sel('root', NOTES), sel('shape', Object.keys(SHAPES))),
-        h('p', { class: 'mute' }, 'Notas: ' + set.map(s => NOTES[(r + s) % 12]).join('  ') + '  (laranja = tônica)'),
-        h('div', { class: 'scroll-x' }, table));
+        ...fretboard(root, shape));
     };
     drawFret();
 

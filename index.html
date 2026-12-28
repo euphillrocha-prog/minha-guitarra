@@ -67,6 +67,36 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--line);bor
 dialog form{display:flex;flex-direction:column;gap:10px}
 dialog::backdrop{background:#000a}
 @media(max-width:640px){nav button{flex-direction:column;align-items:center;gap:0;padding:6px 2px;font-size:18px}nav span{font-size:11px}.note{font-size:72px}}
+body.viewing{overflow:hidden}body.viewing #player{display:none}
+#viewer .bar .title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewer .controls{border-top:1px solid var(--line);border-bottom:none;flex-wrap:nowrap;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+#viewer .controls .primary{min-width:56px;font-size:20px}
+#viewer .controls .mute{white-space:nowrap}
+.seek{flex:1;min-width:0}
+.panel{padding:10px 12px;border-bottom:1px solid var(--line);background:var(--card);max-height:55vh;overflow:auto;font-size:14px}
+.panel .row{margin-bottom:8px}
+#pages.sheet{text-align:left;padding:14px max(12px,calc(50% - 450px)) 45vh;line-height:1.3}
+.sheet .gap{height:1em}
+.sheet .label{color:var(--mute);font-weight:700;text-transform:uppercase;font-size:.8em;margin:.6em 0 .2em}
+.sheet pre{font-size:.75em;line-height:1.25}
+.ln{margin-bottom:.45em;padding:2px 6px;border-left:3px solid transparent;border-radius:6px}
+.ln.now{background:#2a2418;border-left-color:var(--acc)}
+.ln.next{outline:2px dashed var(--acc)}
+.word{display:inline-block;vertical-align:bottom;white-space:pre}
+.seg{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:bottom}
+.lyr{white-space:pre;color:var(--text)}
+.lyr.sung{color:var(--acc);font-weight:600;text-shadow:0 0 12px #f2a93b55}
+.sheet .chord{background:none;border:none;padding:0 .35em 0 0;border-radius:4px;color:var(--acc);font-weight:700;font-size:1em;line-height:1.35;min-height:1.35em;white-space:pre}
+.sheet .ln>.chord{margin-right:1em}
+.sheet .chord.filler{color:var(--mute)}
+.sheet .chord.active{background:var(--acc);color:#1b1305;padding:0 .35em}
+.marking .ln{cursor:pointer}
+.mark-bar{border-top:1px solid var(--line)}
+.mark-bar .big{flex:1 1 100%;padding:14px;font-size:17px}
+.chord-dialog{text-align:center;width:min(300px,92vw)}
+.chord-svg{width:190px;max-width:100%;display:block;margin:0 auto 8px}
+.chord-dialog .row{margin-top:8px}
+textarea.mono{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;min-height:220px;white-space:pre}
 </style>
 </head>
 <body>
@@ -197,6 +227,8 @@ function formDialog(title, fields) {
       if (f.type === 'select') i = h('select', {}, f.options.map(([v, t]) => h('option', { value: v }, t)));
       else if (f.type === 'textarea') i = h('textarea');
       else i = h('input', { type: f.type || 'text' });
+      if (f.mono) { i.className = 'mono'; i.wrap = 'off'; i.spellcheck = false; }
+      if (f.hint) i.placeholder = f.hint;
       if (f.required) i.required = true;
       if (f.type === 'number') { i.min = f.min || 0; i.step = 'any'; }
       i.value = f.value ?? '';
@@ -392,6 +424,18 @@ const LESSONS = [
     'Treine o ouvido: cante a nota antes de tocar e tente tirar melodias simples sem olhar a cifra. Grave-se uma vez por semana e compare.']],
 ];
 
+function fretboard(root, shape) {
+  const r = NOTES.indexOf(root), set = SHAPES[shape];
+  const table = h('table', { class: 'fret' },
+    h('tr', {}, Array.from({ length: 16 }, (_, f) => h('th', {}, String(f)))),
+    [4, 11, 7, 2, 9, 4].map(open => h('tr', {}, Array.from({ length: 16 }, (_, f) => {
+      const n = (open + f) % 12, step = (n - r + 12) % 12;
+      return h('td', {}, set.includes(step) ? h('span', { class: 'dot' + (step ? '' : ' root') }, NOTES[n]) : '');
+    }))));
+  return [h('p', { class: 'mute' }, 'Notas: ' + set.map(x => NOTES[(r + x) % 12]).join('  ') + '  (laranja = tônica)'),
+    h('div', { class: 'scroll-x' }, table)];
+}
+
 TABS.estudo = {
   fret: { root: 'A', shape: 'Pentatônica menor' },
   async render(el) {
@@ -399,13 +443,6 @@ TABS.estudo = {
     const fretBox = h('div', { class: 'card' });
     const drawFret = () => {
       const { root, shape } = this.fret;
-      const r = NOTES.indexOf(root), set = SHAPES[shape];
-      const table = h('table', { class: 'fret' },
-        h('tr', {}, Array.from({ length: 16 }, (_, f) => h('th', {}, String(f)))),
-        [4, 11, 7, 2, 9, 4].map(open => h('tr', {}, Array.from({ length: 16 }, (_, f) => {
-          const n = (open + f) % 12, step = (n - r + 12) % 12;
-          return h('td', {}, set.includes(step) ? h('span', { class: 'dot' + (step ? '' : ' root') }, NOTES[n]) : '');
-        }))));
       const sel = (key, opts) => {
         const s = h('select', { onchange: e => { this.fret[key] = e.target.value; drawFret(); } }, opts.map(o => h('option', { value: o }, o)));
         s.value = this.fret[key];
@@ -413,8 +450,7 @@ TABS.estudo = {
       };
       fretBox.replaceChildren(
         h('div', { class: 'row' }, h('b', {}, 'Braço interativo'), sel('root', NOTES), sel('shape', Object.keys(SHAPES))),
-        h('p', { class: 'mute' }, 'Notas: ' + set.map(s => NOTES[(r + s) % 12]).join('  ') + '  (laranja = tônica)'),
-        h('div', { class: 'scroll-x' }, table));
+        ...fretboard(root, shape));
     };
     drawFret();
 
@@ -442,15 +478,445 @@ TABS.estudo = {
 };
 
 'use strict';
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'embutido'; // o worker já vai dentro do arquivo
+// ---------- Entender acordes e linhas de cifra ----------
+const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MIX = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const pitch = n => (NOTES.indexOf(n) >= 0 ? NOTES.indexOf(n) : FLATS.indexOf(n));
 
-const cifraFields = c => [
-  { k: 'nome', label: 'Nome da música', value: c.nome, required: true },
-  { k: 'bpm', label: 'BPM', type: 'number', value: c.bpm, required: true, min: 20 },
-  { k: 'compassos', label: 'Quantos compassos a música tem (usado na rolagem)', type: 'number', value: c.compassos, required: true, min: 1 },
-  { k: 'tempos', label: 'Compasso', type: 'select', value: c.tempos, options: [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8 (BPM conta cada colcheia)']] },
-  { k: 'tom', label: 'Tom (opcional)', value: c.tom },
-];
+const CHORD_RE = /^[A-G](#|b)?(maj|min|dim|aug|sus|add|m|M|º|°|ø|\+|-|#|b|\d{1,2}|\((?:[#b+\-]?\d{1,2}M?|maj7|add\d{1,2}|no\d)(?:[\/,](?:[#b+\-]?\d{1,2}M?))*\)|\/\d{1,2}[M+\-]?)*(\/[A-G](#|b)?)?$/;
+const FILLER_RE = /^(\||\|\||%|-+|–|\.+|\/|\/\/|\(?\d+x\)?|\(?x\d+\)?|N\.?C\.?|\(|\))$/i;
+const LABEL_RE = /^\s*(\[[^\]]{1,30}\]|(?:intro(?:dução)?|refr[ãa]o|pr[ée][ -]?refr[ãa]o|ponte|solo|verso|estrofe|parte \w+|final|interl[úu]dio|sa[íi]da|coro)\s*\d*\s*:)/i;
+const TAB_RE = /^\s*[A-Ga-g]?[#b]?\s*\|.*-{2,}|-{5,}.*\|/;
+
+// Tira a pontuação em volta do acorde, sem estragar parênteses como em C7(9).
+function bare(tok) {
+  let t = tok.replace(/^[([|]+(?=[A-G])/, '').replace(/[|\],.;]+$/, '');
+  while (t.endsWith(')') && t.split(')').length > t.split('(').length) t = t.slice(0, -1);
+  return t;
+}
+const isChord = tok => CHORD_RE.test(bare(tok));
+function isChordLine(line) {
+  const rest = line.replace(LABEL_RE, ' ').trim();
+  if (!rest || TAB_RE.test(line)) return false;
+  const toks = rest.split(/\s+/);
+  return toks.some(isChord) && toks.every(t => isChord(t) || FILLER_RE.test(t));
+}
+
+const BASS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']; // baixos: D/F#, E/G#
+function shiftNote(note, n, table) { return n % 12 ? table[(pitch(note) + n + 120) % 12] : note; }
+function transposeChord(chord, n) {
+  if (!(n % 12)) return chord;
+  return chord.replace(/(^[([|]*|\/)([A-G][#b]?)/g, (_, pre, note) => pre + shiftNote(note, n, pre === '/' ? BASS : MIX));
+}
+
+// Notas (em semitons a partir da tônica) que formam o acorde.
+function parseChord(chord) {
+  const m = bare(chord).match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
+  if (!m || !CHORD_RE.test(bare(chord))) return null;
+  const root = pitch(m[1]);
+  let s = m[2].replace(/[()\s,]/g, '/');
+  let third = 4, fifth = 7;
+  const extra = new Set();
+  if (/^(m(?!aj)|min|-)/.test(s)) third = 3;
+  if (/dim|º|°/.test(s)) { third = 3; fifth = 6; extra.add(9); }
+  if (/ø/.test(s)) { third = 3; fifth = 6; extra.add(10); }
+  if (/aug|^\+|#5|5\+|\+5/.test(s)) fifth = 8;
+  if (/b5|5-|-5/.test(s)) fifth = 6;
+  if (/sus2/.test(s)) third = 2;
+  else if (/sus|^4|\/4/.test(s)) third = 5;
+  if (/^5$/.test(s)) third = null;
+  if (/7M|M7|maj7|maj9|7\+/.test(s)) extra.add(11);
+  else if (/7/.test(s) && !/dim|º|°|ø/.test(s)) extra.add(10);
+  if (/6/.test(s)) extra.add(9);
+  if (/b9|9-/.test(s)) extra.add(1);
+  else if (/#9|9\+/.test(s)) extra.add(3);
+  else if (/9/.test(s)) extra.add(2);
+  if (/11/.test(s)) extra.add(5);
+  if (/13/.test(s)) extra.add(9);
+  const tones = [0, third, fifth, ...extra].filter(x => x !== null);
+  return { root, bass: m[3] ? pitch(m[3]) : root, tones: [...new Set(tones)], minor: third === 3 };
+}
+
+// ---------- Transformar o texto da cifra em blocos para mostrar ----------
+function parseSheet(text) {
+  const lines = text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
+  const blocks = [];
+  const tokens = l => [...l.matchAll(/\S+/g)].map(m => ({ pos: m.index, text: m[0], chord: isChord(m[0]) }));
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i].replace(/\s+$/, '');
+    if (!line.trim()) { blocks.push({ type: 'gap' }); continue; }
+    if (/^\s*tom\s*:\s*[A-G][#b]?m?\s*$/i.test(line)) continue; // o tom aparece em Ajustes, já transposto
+    if (TAB_RE.test(line)) {
+      const tab = [line];
+      while (i + 1 < lines.length && TAB_RE.test(lines[i + 1])) tab.push(lines[++i]);
+      blocks.push({ type: 'tab', text: tab.join('\n') });
+      continue;
+    }
+    const label = line.match(LABEL_RE);
+    if (label) {
+      blocks.push({ type: 'label', text: label[1].replace(/^\[|\]$|:$/g, '') });
+      line = ' '.repeat(label[0].length) + line.slice(label[0].length);
+      if (!line.trim()) continue;
+    }
+    if (isChordLine(line)) {
+      const next = (lines[i + 1] || '').replace(/\s+$/, '');
+      if (next.trim() && !isChordLine(next) && !TAB_RE.test(next) && !LABEL_RE.test(next)) {
+        blocks.push({ type: 'line', lyric: next, chords: tokens(line) });
+        i++;
+      } else {
+        blocks.push({ type: 'chords', chords: tokens(line.trim()) });
+      }
+    } else blocks.push({ type: 'line', lyric: line, chords: [] });
+  }
+  return blocks;
+}
+
+// Divide uma linha em palavras, e cada palavra nos pontos em que entra um acorde.
+// Assim a letra quebra para caber na tela sem o acorde sair do lugar.
+function splitLine(lyric, chords) {
+  const last = chords.length ? chords[chords.length - 1].pos + 1 : 0;
+  const text = lyric.padEnd(last);
+  const at = new Map(chords.map(c => [c.pos, c]));
+  const words = [];
+  let word = [], piece = null;
+  for (let i = 0; i < text.length; i++) {
+    const newWord = i > 0 && text[i - 1] === ' ' && text[i] !== ' ';
+    if (newWord || (at.has(i) && text[i] === ' ' && text[i - 1] === ' ')) { if (word.length) words.push(word); word = []; piece = null; }
+    if (!piece || at.has(i)) { piece = { chord: at.get(i) || null, text: '' }; word.push(piece); }
+    piece.text += text[i];
+  }
+  if (word.length) words.push(word);
+  return words;
+}
+
+// ---------- Ler o PDF e reconstruir o texto, com o acorde em cima da sílaba certa ----------
+async function pdfToText(file) {
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  const out = [];
+  const measure = document.createElement('canvas').getContext('2d');
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const width = page.getViewport({ scale: 1 }).width;
+    const tc = await page.getTextContent();
+    const items = tc.items.filter(i => i.str.trim()).map(i => ({
+      str: i.str, x: i.transform[4], y: i.transform[5], w: i.width,
+      size: Math.hypot(i.transform[2], i.transform[3]) || i.height || 10,
+      font: tc.styles[i.fontName]?.fontFamily || 'sans-serif',
+    }));
+    for (const column of columns(items, width)) out.push(...layout(column, measure), '');
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// Cifras em duas colunas: lê primeiro a da esquerda inteira.
+function columns(items, width) {
+  for (let g = width * 0.4; g <= width * 0.65; g += 4) {
+    const crossing = items.filter(i => i.x < g && i.x + i.w > g);
+    const right = items.filter(i => i.x >= g);
+    if (crossing.length > 2 || right.length < items.length * 0.25) continue;
+    const start = Math.min(...right.map(i => i.x));
+    if (right.filter(i => Math.abs(i.x - start) < 4).length >= 5)
+      return [[...crossing, ...items.filter(i => i.x + i.w <= g && !crossing.includes(i))], right];
+  }
+  return [items];
+}
+
+function layout(items, measure) {
+  if (!items.length) return [];
+  const rows = [];
+  for (const it of [...items].sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const row = rows[rows.length - 1];
+    if (row && Math.abs(row.y - it.y) < it.size * 0.45) row.items.push(it);
+    else rows.push({ y: it.y, items: [it] });
+  }
+  const margin = Math.min(...items.map(i => i.x));
+  for (const row of rows) {
+    row.text = ''; row.xs = []; // xs: posição na página de cada letra
+    let end = margin;
+    for (const it of row.items.sort((a, b) => a.x - b.x)) {
+      measure.font = `${it.size}px ${it.font}`;
+      const total = measure.measureText(it.str).width || 1;
+      const xAt = k => it.x + it.w * measure.measureText(it.str.slice(0, k)).width / total;
+      const space = it.size * (/mono/i.test(it.font) ? 0.6 : 0.3);
+      const gap = it.x - end;
+      if (gap > space * 0.5) {
+        const k = Math.max(1, Math.round(gap / space));
+        for (let j = 0; j < k; j++) { row.text += ' '; row.xs.push(end + j * gap / k); }
+      }
+      for (let k = 0; k < it.str.length; k++) { row.text += it.str[k]; row.xs.push(xAt(k)); }
+      end = it.x + it.w;
+      row.space = space; row.size = it.size;
+    }
+    row.end = end;
+  }
+  const lines = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], next = rows[i + 1];
+    if (i && rows[i - 1].y - row.y > row.size * 1.9) lines.push('');
+    if (isChordLine(row.text) && next && !isChordLine(next.text) && !TAB_RE.test(next.text) &&
+        !LABEL_RE.test(next.text) && row.y - next.y < row.size * 2.2) {
+      let chordLine = '';
+      for (const m of row.text.matchAll(/\S+/g)) {
+        const x = row.xs[m.index];
+        let pos = next.xs.findIndex((cx, k) => (cx + (next.xs[k + 1] ?? next.end)) / 2 > x);
+        if (pos < 0) pos = next.text.length + Math.max(0, Math.round((x - next.end) / next.space));
+        pos = Math.max(pos, chordLine ? chordLine.length + 1 : 0);
+        chordLine = chordLine.padEnd(pos) + m[0];
+      }
+      lines.push(chordLine, next.text.replace(/\s+$/, ''));
+      i++;
+    } else lines.push(row.text.replace(/\s+$/, ''));
+  }
+  return lines;
+}
+
+// "Tom: G" escrito no PDF, ou o último acorde da música como palpite.
+function findKeyInText(text) {
+  const m = text.match(/\btom\s*:?\s*([A-G][#b]?m?)(?![\wÀ-ú])/i);
+  return m ? m[1][0].toUpperCase() + m[1].slice(1) : '';
+}
+
+'use strict';
+// ---------- Desenho (shape) dos acordes no braço ----------
+const OPEN_STRINGS = [40, 45, 50, 55, 59, 64];
+const shapeCache = new Map();
+
+// Desenhos que todo mundo usa (da 6ª para a 1ª corda). Vêm antes dos calculados.
+const OPEN_SHAPES = {
+  C: 'x32010', D: 'xx0232', E: '022100', G: '320003', A: 'x02220', Am: 'x02210', Em: '022000', Dm: 'xx0231',
+  C7: 'x32310', D7: 'xx0212', E7: '020100', G7: '320001', A7: 'x02020', B7: 'x21202', Am7: 'x02010', Em7: '020000', Dm7: 'xx0211',
+  C7M: 'x32000', D7M: 'xx0222', G7M: '320002', A7M: 'x02120', E7M: '021100', F7M: 'xx3210',
+  Asus4: 'x02230', Dsus4: 'xx0233', Esus4: '022200', A4: 'x02230', D4: 'xx0233', E4: '022200', C9: 'x32030',
+};
+// Desenhos com pestana, pelo formato de E (tônica na 6ª) e de A (tônica na 5ª).
+const BARRE = {
+  '0,4,7': ['022100', 'x02220'], '0,3,7': ['022000', 'x02210'], '0,4,7,10': ['020100', 'x02020'],
+  '0,3,7,10': ['020000', 'x02010'], '0,4,7,11': ['0x110x', 'x02120'], '0,5,7': ['022200', 'x02230'], '0,7': ['022xxx', 'x022xx'],
+};
+const toFrets = (s, add = 0) => [...s].map(ch => (ch === 'x' ? -1 : +ch + add));
+
+function usualShapes(key, c) {
+  const list = OPEN_SHAPES[key] ? [toFrets(OPEN_SHAPES[key])] : [];
+  const forms = c.bass === c.root && BARRE[[...c.tones].sort((a, b) => a - b).join()];
+  if (forms) {
+    [[forms[0], (c.root + 8) % 12], [forms[1], (c.root + 3) % 12]]
+      .sort((a, b) => a[1] - b[1]).forEach(([s, fret]) => list.push(toFrets(s, fret)));
+  }
+  return list.filter((s, i) => list.findIndex(o => o.join() === s.join()) === i);
+}
+
+function chordShapes(name) {
+  const key = bare(name);
+  if (shapeCache.has(key)) return shapeCache.get(key);
+  const c = parseChord(key);
+  if (!c) return [];
+  const want = c.tones.map(t => (c.root + t) % 12);
+  const allowed = new Set([...want, c.bass]);
+  // a quinta pode faltar em acordes com 4 ou mais notas; a tônica, em acordes muito cheios
+  const optional = new Set();
+  if (want.length >= 4) optional.add((c.root + 7) % 12);
+  if (want.length >= 5) optional.add(c.root);
+  const found = [];
+  for (let base = 1; base <= 10; base++) {
+    const options = OPEN_STRINGS.map(open => {
+      const o = [-1];
+      if (allowed.has(open % 12) && base <= 3) o.push(0);
+      for (let f = base; f < base + 4; f++) if (allowed.has((open + f) % 12)) o.push(f);
+      return o;
+    });
+    const frets = [];
+    const walk = s => {
+      if (s === 6) { const sc = scoreShape(frets, c, want, optional); if (sc !== null) found.push({ frets: [...frets], score: sc }); return; }
+      for (const f of options[s]) {
+        if (f === -1 && frets.some(x => x >= 0) && s < 4) continue; // sem corda muda no meio
+        frets.push(f); walk(s + 1); frets.pop();
+      }
+    };
+    walk(0);
+  }
+  found.sort((a, b) => b.score - a.score);
+  const position = frets => Math.min(...frets.filter(f => f > 0), 99);
+  const picked = usualShapes(key, c).map(frets => ({ frets, pos: position(frets) }));
+  for (const s of found) {
+    if (picked.length >= 5) break;
+    const pos = position(s.frets);
+    if (picked.every(p => Math.abs(p.pos - pos) >= 2)) picked.push({ frets: s.frets, pos });
+  }
+  shapeCache.set(key, picked.map(p => p.frets));
+  return shapeCache.get(key);
+}
+
+function scoreShape(frets, c, want, optional) {
+  const sounding = frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null);
+  const power = want.length === 2;
+  if (sounding.length < (power ? 2 : 4) || (power && sounding.length > 3)) return null;
+  if (Math.min(...sounding) % 12 !== c.bass) return null;
+  const has = new Set(sounding.map(n => n % 12));
+  if (want.some(n => !has.has(n) && !optional.has(n))) return null;
+  const pressed = frets.filter(f => f > 0);
+  const min = Math.min(...pressed), max = Math.max(...pressed, 0);
+  let fingers = pressed.length, barre = false;
+  if (fingers > 1) {
+    const first = frets.indexOf(min), last = frets.lastIndexOf(min);
+    if (first !== last && frets.slice(first, last + 1).every(f => f >= min)) {
+      fingers = 1 + pressed.filter(f => f > min).length; barre = true;
+    }
+  }
+  if (fingers > 4) return null;
+  const open = frets.filter(f => f === 0).length;
+  const innerMute = frets.slice(frets.findIndex(f => f >= 0)).some(f => f < 0);
+  const span = pressed.length ? max - min : 0;
+  return sounding.length * 10 + open * 4 - (pressed.length ? min : 0) * 4 - fingers * 3 - span * 3 -
+    (barre ? 2 : 0) - (innerMute ? 14 : 0) - (span > 2 && min < 3 ? 2 : 0);
+}
+
+function chordSvg(frets) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const svg = el('svg', { viewBox: '0 0 150 170', class: 'chord-svg' });
+  const pressed = frets.filter(f => f > 0);
+  const start = Math.max(...pressed, 0) <= 4 ? 1 : Math.min(...pressed);
+  const x = s => 30 + s * 20, y = r => 35 + r * 30;
+  for (let s = 0; s < 6; s++) svg.append(el('line', { x1: x(s), y1: y(0), x2: x(s), y2: y(4), stroke: 'currentColor', 'stroke-width': 1 }));
+  for (let r = 0; r <= 4; r++) svg.append(el('line', { x1: x(0), y1: y(r), x2: x(5), y2: y(r), stroke: 'currentColor', 'stroke-width': r === 0 && start === 1 ? 5 : 1 }));
+  if (start > 1) svg.append(el('text', { x: 4, y: y(0) + 20, fill: 'currentColor', 'font-size': 13 }, start + 'ª'));
+  frets.forEach((f, s) => {
+    if (f <= 0) svg.append(el('text', { x: x(s), y: 24, fill: 'currentColor', 'font-size': 14, 'text-anchor': 'middle' }, f < 0 ? '✕' : '○'));
+    else svg.append(el('circle', { cx: x(s), cy: y(f - start) + 15, r: 8, fill: 'var(--acc)' }));
+  });
+  'EADGBE'.split('').forEach((n, s) => svg.append(el('text', { x: x(s), y: 168, fill: 'var(--mute)', 'font-size': 11, 'text-anchor': 'middle' }, n)));
+  return svg;
+}
+
+function strum(frets) {
+  audioCtx ||= new AudioContext();
+  audioCtx.resume();
+  frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null).forEach((midi, i) => {
+    const t = audioCtx.currentTime + i * 0.035, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = freqOf(midi);
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t + 1.7);
+  });
+}
+
+function showChord(name) {
+  const shapes = chordShapes(name);
+  if (!shapes.length) return toast(`Ainda não sei desenhar o acorde ${bare(name)}.`);
+  let i = 0;
+  const d = h('dialog', { class: 'chord-dialog' });
+  const draw = () => d.replaceChildren(
+    h('h2', {}, bare(name)), chordSvg(shapes[i]),
+    h('div', { class: 'row', style: 'justify-content:center' },
+      h('button', { onclick: () => { i = (i + shapes.length - 1) % shapes.length; draw(); } }, '‹'),
+      h('span', { class: 'mute' }, `${i + 1} de ${shapes.length}`),
+      h('button', { onclick: () => { i = (i + 1) % shapes.length; draw(); } }, '›')),
+    h('div', { class: 'row', style: 'justify-content:center' },
+      h('button', { class: 'primary', onclick: () => strum(shapes[i]) }, '🔊 Ouvir'),
+      h('button', { onclick: () => d.close() }, 'Fechar')));
+  draw();
+  d.onclose = () => d.remove();
+  d.onclick = e => { if (e.target === d) d.close(); };
+  document.body.append(d);
+  d.showModal();
+}
+
+'use strict';
+// ---------- Tom, escalas e ritmo para improvisar ----------
+function guessKey(chordNames) {
+  const chords = chordNames.map(parseChord).filter(Boolean);
+  if (!chords.length) return '';
+  const degrees = { false: { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm' }, true: { 0: 'm', 3: 'M', 5: 'm', 7: 'm', 8: 'M', 10: 'M' } };
+  let best = null;
+  for (const minor of [false, true]) for (let k = 0; k < 12; k++) {
+    let score = 0;
+    for (const c of chords) {
+      const d = (c.root - k + 12) % 12, q = c.minor ? 'm' : 'M';
+      if (degrees[minor][d] === q) score += d === 0 ? 2 : 1;
+      else if (minor && d === 7 && q === 'M') score += 1;
+      else score -= 1;
+    }
+    const first = chords[0], last = chords[chords.length - 1];
+    for (const [c, w] of [[first, 2], [last, 3]]) if (c.root === k && c.minor === minor) score += w;
+    if (!best || score > best.score) best = { score, name: MIX[k] + (minor ? 'm' : '') };
+  }
+  return best.name;
+}
+
+function scaleIdeas(key, chordNames) {
+  const minor = key.endsWith('m'), k = pitch(key.replace(/m$/, ''));
+  const root = NOTES[k], at = n => MIX[(k + n) % 12];
+  const chords = chordNames.map(parseChord).filter(Boolean);
+  const ideas = minor ? [
+    [root, 'Pentatônica menor', 'Comece por aqui: cinco notas que quase não erram.'],
+    [root, 'Menor natural', 'Todas as notas do tom, para melodias completas.'],
+    [root, 'Blues', 'A pentatônica com a "blue note", para dar tempero.'],
+  ] : [
+    [root, 'Pentatônica maior', `Comece por aqui. É o mesmo desenho da pentatônica menor de ${at(9)}m.`],
+    [root, 'Escala maior', 'Todas as notas do tom, para melodias completas.'],
+    [NOTES[(k + 9) % 12], 'Pentatônica menor', 'A relativa: os desenhos que você já conhece, com som alegre se repousar na tônica.'],
+  ];
+  const has = (d, test) => chords.some(c => (c.root - k + 12) % 12 === d && test(c));
+  if (minor && has(7, c => !c.minor)) ideas.push([root, 'Menor harmônica', `Use quando o acorde ${at(7)} (maior) aparecer.`]);
+  if (!minor && has(10, c => !c.minor)) ideas.push([root, 'Mixolídio', `A música usa ${at(10)}: este modo encaixa.`]);
+  if (!minor && has(0, c => c.tones.includes(10))) ideas.push([root, 'Blues', `${root}7 pede blues.`]);
+  if (minor && has(5, c => !c.minor)) ideas.push([root, 'Dórico', `A música usa ${at(5)} maior: o dórico encaixa.`]);
+  return ideas;
+}
+
+function rhythmIdeas(bpm, beats) {
+  const feel = bpm < 76 ? ['Lenta', 'Notas longas, bends e vibrato. Deixe espaço entre as frases.']
+    : bpm < 112 ? ['Média', 'Frases em colcheias (1 e 2 e), com pausas para respirar.']
+    : bpm < 140 ? ['Animada', 'Motivos curtos repetidos, em colcheias, acentuando o 2 e o 4.']
+    : ['Rápida', 'Menos notas e bem no tempo. Power chords e riffs curtos.'];
+  const strumming = beats == 3 ? 'Batida: ↓   ↓ ↑   ↓ ↑  (um, dois e, três e)'
+    : beats == 6 ? 'Batida: ↓ . . ↓ ↑ ↓  (acento no 1 e no 4)'
+    : beats == 2 ? 'Batida: ↓ ↑ ↓ ↑  (um e dois e)'
+    : bpm < 76 ? 'Batida: ↓   ↓   ↓ ↑ ↓ ↑  (balada)'
+    : 'Batida: ↓   ↓ ↑   ↑ ↓ ↑  (1 e 2 e 3 e 4 e)';
+  return [`${feel[0]} · ${bpm} BPM · compasso ${beats == 6 ? '6/8' : beats + '/4'}`, feel[1], strumming];
+}
+
+// Estima o andamento de um MP3/WAV procurando o intervalo que mais se repete entre as batidas.
+async function detectBpm(file) {
+  const ctx = new OfflineAudioContext(1, 1, 22050);
+  const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+  const data = audio.getChannelData(0), hop = 256, rate = audio.sampleRate / hop;
+  const from = Math.floor(Math.min(20, audio.duration / 4) * rate);
+  const n = Math.min(Math.floor(data.length / hop), from + Math.floor(90 * rate));
+  const onset = [];
+  let prev = 0;
+  for (let i = from; i < n; i++) {
+    let e = 0;
+    for (let j = i * hop; j < (i + 1) * hop; j++) e += data[j] * data[j];
+    e = Math.log(1 + 1000 * e / hop);
+    onset.push(Math.max(0, e - prev));
+    prev = e;
+  }
+  const corr = lag => {
+    let s = 0;
+    for (let i = lag; i < onset.length; i++) s += onset[i] * onset[i - lag];
+    return s / (onset.length - lag);
+  };
+  let best = 0, bpm = 0;
+  for (let t = 60; t <= 190; t++) {
+    const lag = 60 * rate / t, lo = Math.floor(lag), frac = lag - lo;
+    const v = (1 - frac) * corr(lo) + frac * corr(lo + 1);
+    const score = v * Math.exp(-0.5 * Math.log2(t / 105) ** 2);
+    if (score > best) { best = score; bpm = t; }
+  }
+  return bpm;
+}
+
+'use strict';
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'embutido'; // o worker já vai dentro do arquivo
 
 let audioCtx;
 function click(accent) {
@@ -464,26 +930,50 @@ function click(accent) {
   o.start(t); o.stop(t + 0.07);
 }
 
+const chordsOf = text => parseSheet(text || '').flatMap(b => (b.chords || []).filter(c => c.chord).map(c => bare(c.text)));
+const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+
+async function editCifra(c) {
+  const songs = (await DB.all('musicas')).sort(byName);
+  const v = await formDialog(c.id ? 'Editar cifra' : 'Nova cifra', [
+    { k: 'nome', label: 'Nome da música', value: c.nome, required: true },
+    { k: 'texto', label: 'Cifra (acordes na linha de cima da letra)', type: 'textarea', mono: true, value: c.texto ?? '', hint: 'G            D\nAqui vai a sua letra' },
+    { k: 'musicaId', label: 'Música do repertório para tocar junto', type: 'select', value: c.musicaId ?? '', options: [['', 'Nenhuma'], ...songs.map(s => [s.id, s.nome])] },
+    { k: 'tom', label: 'Tom original (ex.: G ou Am). Vazio = o app sugere', value: c.tom },
+    { k: 'bpm', label: 'BPM', type: 'number', value: c.bpm || 80, min: 20 },
+    { k: 'compassos', label: 'Quantos compassos (só para rolar sem música)', type: 'number', value: c.compassos || 64, min: 1 },
+    { k: 'tempos', label: 'Compasso', type: 'select', value: c.tempos || '4', options: [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']] },
+  ]);
+  if (!v) return null;
+  // ao mudar a letra ou a música, as marcações de tempo antigas deixam de valer
+  const same = v.texto === (c.texto ?? '').trim() && v.musicaId === (c.musicaId ?? '');
+  const next = { ...c, ...v, id: c.id || uid(), marcas: same ? c.marcas : [] };
+  await DB.put('cifras', next);
+  return next;
+}
+
 TABS.cifras = {
   async render(el) {
     const items = (await DB.all('cifras')).sort(byName);
-    const input = h('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: async () => {
-      for (const file of input.files) {
-        const nome = file.name.replace(/\.[^.]+$/, '');
-        const v = await formDialog('Nova cifra', cifraFields({ nome, bpm: 80, compassos: 64, tempos: '4' }));
-        if (v) await DB.put('cifras', { id: uid(), ...v, file });
+    const input = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, onchange: async () => {
+      const file = input.files[0];
+      if (!file) return;
+      let texto = '';
+      if (isPdf(file)) {
+        toast('Lendo a cifra…');
+        try { texto = await pdfToText(file); } catch (e) { console.error(e); }
       }
-      this.render(el);
+      const c = { id: uid(), nome: file.name.replace(/\.[^.]+$/, ''), file, texto, tom: findKeyInText(texto), bpm: '80', compassos: '64', tempos: '4' };
+      await DB.put('cifras', c);
+      await this.render(el);
+      openViewer(c);
     } });
     const list = h('div');
     const draw = q => list.replaceChildren(...items.filter(c => c.nome.toLowerCase().includes(q.toLowerCase())).map(c =>
       h('div', { class: 'card item' },
-        h('div', { class: 'grow' }, h('b', {}, c.nome), h('div', { class: 'mute' }, `${c.bpm} BPM · ${c.compassos} compassos${c.tom ? ' · Tom ' + c.tom : ''}`)),
+        h('div', { class: 'grow' }, h('b', {}, c.nome), h('div', { class: 'mute' }, [c.tom && 'Tom ' + c.tom, c.bpm && c.bpm + ' BPM', c.musicaId && '🎵 com música'].filter(Boolean).join(' · '))),
         h('button', { class: 'primary', onclick: () => openViewer(c) }, 'Abrir'),
-        h('button', { onclick: async () => {
-          const v = await formDialog('Editar cifra', cifraFields(c));
-          if (v) { await DB.put('cifras', { ...c, ...v }); this.render(el); }
-        } }, 'Editar'),
+        h('button', { onclick: async () => { if (await editCifra(c)) this.render(el); } }, 'Editar'),
         h('button', { class: 'danger', onclick: async () => {
           if (confirm(`Apagar "${c.nome}"?`)) { await DB.del('cifras', c.id); this.render(el); }
         } }, 'Apagar'))));
@@ -491,8 +981,12 @@ TABS.cifras = {
     el.replaceChildren(h('h2', {}, 'Cifras e partituras'),
       h('div', { class: 'row card' },
         h('label', { class: 'btn primary' }, '+ Enviar PDF ou foto', input),
+        h('button', { onclick: async () => {
+          const c = await editCifra({});
+          if (c) { await this.render(el); openViewer(c); }
+        } }, '+ Colar cifra'),
         h('input', { type: 'search', placeholder: 'Buscar…', oninput: e => draw(e.target.value) })),
-      items.length ? list : h('p', { class: 'mute' }, 'Nenhuma cifra ainda. Envie um PDF ou uma foto para começar.'));
+      items.length ? list : h('p', { class: 'mute' }, 'Nenhuma cifra ainda. Envie um PDF ou cole o texto de uma.'));
   },
   leave() { closeViewer(); },
 };
@@ -501,111 +995,362 @@ let closeViewer = () => {};
 
 async function openViewer(c) {
   closeViewer();
-  const pages = h('div', { id: 'pages' }, h('p', { class: 'mute' }, 'Abrindo…'));
+  // cifras enviadas antes desta versão: lê o PDF na primeira abertura
+  if (c.texto === undefined && isPdf(c.file)) {
+    try { c.texto = await pdfToText(c.file); c.tom ||= findKeyInText(c.texto); await DB.put('cifras', c); }
+    catch (e) { console.error(e); }
+  }
+  const song = c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const audio = Player.audio;
+  let original = !c.texto?.trim(), shift = c.transp || 0, font = +localStorage.getItem('fonte') || 16;
+  let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0, metro = false, marking = false;
+  let raf = 0, auto = 0, part = 0, timer = 0, touched = 0, lock = null, lines = [], current = null, url, closed = false;
+
+  const pages = h('div', { id: 'pages' });
   const count = h('div', { id: 'count', hidden: true });
-  const beats = c.compassos * c.tempos;
-  let beat = 0, playing = false, last = 0, acc = 0, countIn = 0, raf = 0, auto = 0, lock = null, closed = false;
-  let bpm = +c.bpm, metro = false;
-
-  const playBtn = h('button', { class: 'primary' }, '▶ Rolar');
-  const info = h('span', { class: 'mute' });
-  const bpmInput = h('input', { type: 'number', value: bpm, min: 20, max: 300, onchange: async () => {
-    bpm = Math.min(300, Math.max(20, +bpmInput.value || bpm));
-    bpmInput.value = bpm; c.bpm = String(bpm);
-    await DB.put('cifras', c); updateInfo();
-  } });
-  const metroBtn = h('button', { onclick: () => { metro = !metro; metroBtn.classList.toggle('on', metro); if (metro) click(); } }, 'Metrônomo');
+  const bpm = () => Math.min(300, Math.max(20, +c.bpm || 80));
+  const tempos = () => +c.tempos || 4;
+  const beats = () => (+c.compassos || 64) * tempos();
+  const marks = () => c.marcas || [];
   const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const updateInfo = () => (info.textContent = `${fmt(beat * 60 / bpm)} / ${fmt(beats * 60 / bpm)}`);
+  const duration = () => (song ? audio.duration || 0 : beats() * 60 / bpm());
+  const time = () => (song ? (Player.id === song.id ? audio.currentTime : 0) : beat * 60 / bpm());
+  const save = () => DB.put('cifras', c);
+  const key = () => c.tom || guessKey(chordsOf(c.texto));
+  const shifted = k => (k ? transposeChord(k, shift) : '');
 
-  // A "linha de leitura" fica a 35% da altura da tela e percorre o documento inteiro.
+  // ----- desenhar a cifra -----
+  const chordButton = tok => (tok.chord
+    ? h('button', { class: 'chord', onclick: e => { e.stopPropagation(); showChord(transposeChord(tok.text, shift)); } }, transposeChord(tok.text, shift))
+    : h('span', { class: 'chord filler' }, tok.text));
+
+  async function draw() {
+    lines = []; current = null;
+    pages.classList.toggle('sheet', !original);
+    pages.style.fontSize = font + 'px';
+    if (original) return drawOriginal();
+    const nodes = parseSheet(c.texto).map(b => {
+      if (b.type === 'gap') return h('div', { class: 'gap' });
+      if (b.type === 'label') return h('div', { class: 'label' }, b.text);
+      if (b.type === 'tab') return h('pre', {}, b.text);
+      const el = h('div', { class: 'ln' });
+      if (b.type === 'chords') el.append(...b.chords.map(chordButton));
+      else {
+        const withChords = b.chords.length > 0;
+        el.append(...splitLine(b.lyric, b.chords).map(word => h('span', { class: 'word' }, word.map(p =>
+          h('span', { class: 'seg' }, withChords ? (p.chord ? chordButton(p.chord) : h('span', { class: 'chord' }, '\u00a0')) : null,
+            h('span', { class: 'lyr' }, p.text))))));
+      }
+      const i = lines.push(el) - 1;
+      el.onclick = () => tapLine(i);
+      return el;
+    });
+    pages.replaceChildren(...nodes);
+    karaoke();
+  }
+
+  async function drawOriginal() {
+    if (!c.file) return pages.replaceChildren(h('p', {}, 'Esta cifra foi colada, não tem arquivo original.'));
+    const note = !c.texto?.trim() && h('p', { class: 'mute' }, 'Não achei texto para montar a cifra (foto, PDF escaneado ou partitura). Mostro o original; em ⚙ Ajustes > Editar você pode colar a cifra.');
+    if (c.file.type.startsWith('image/')) {
+      url ||= URL.createObjectURL(c.file);
+      return pages.replaceChildren(...[note, h('img', { src: url, alt: c.nome })].filter(Boolean));
+    }
+    pages.replaceChildren(h('p', { class: 'mute' }, 'Abrindo…'));
+    try {
+      const pdf = await pdfjsLib.getDocument({ data: await c.file.arrayBuffer(), isEvalSupported: false }).promise;
+      const canvases = [];
+      for (let n = 1; n <= pdf.numPages && !closed && original; n++) {
+        const page = await pdf.getPage(n);
+        const base = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: Math.min(2.5, Math.min(1600, Math.max(900, screen.width * devicePixelRatio)) / base.width) });
+        const canvas = h('canvas', { width: vp.width, height: vp.height });
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        canvases.push(canvas);
+      }
+      if (original) pages.replaceChildren(...[note, ...canvases].filter(Boolean));
+    } catch (e) {
+      console.error(e);
+      pages.replaceChildren(h('p', {}, 'Não consegui abrir esse arquivo. Veja se o PDF não está protegido por senha.'));
+    }
+  }
+
+  // ----- karaokê e rolagem -----
+  // Devolve a linha que está sendo cantada e quanto dela já passou (0 a 1).
+  function position(t) {
+    const dur = duration();
+    if (!lines.length || !dur) return null;
+    const m = song ? marks() : [];
+    if (!m.length) {
+      const x = Math.min(0.9999, t / dur) * lines.length;
+      return { i: Math.floor(x), part: x % 1 };
+    }
+    let k = -1;
+    while (k + 1 < m.length && m[k + 1].t <= t) k++;
+    if (k < 0) return null;
+    const end = m[k + 1]?.t ?? Math.min(dur, m[k].t + 6);
+    return { i: Math.min(m[k].line, lines.length - 1), part: Math.min(1, (t - m[k].t) / Math.max(0.3, end - m[k].t)) };
+  }
+
+  function karaoke() {
+    const t = time();
+    const p = marking ? null : (t > 0 ? position(t) : null);
+    const el = p ? lines[p.i] : null;
+    part = p ? p.part : 0;
+    if (current !== el) {
+      current?.classList.remove('now');
+      current?.querySelectorAll('.sung,.active').forEach(x => x.classList.remove('sung', 'active'));
+      el?.classList.add('now');
+      current = el;
+    }
+    if (!el) return;
+    const lyr = [...el.querySelectorAll('.lyr')];
+    let done = p.part * lyr.reduce((s, x) => s + x.textContent.length, 0), active = null;
+    for (const x of lyr) {
+      const sung = done > 0;
+      x.classList.toggle('sung', sung);
+      const chord = x.parentElement.querySelector('button.chord');
+      if (chord && sung) active = chord;
+      done -= x.textContent.length;
+    }
+    const chords = el.querySelectorAll('button.chord');
+    if (!lyr.length && chords.length) active = chords[Math.floor(p.part * 0.999 * chords.length)];
+    chords.forEach(x => x.classList.toggle('active', x === active));
+  }
+
   const readLine = () => pages.clientHeight * 0.35;
-  const scrollToBeat = () => { auto = Math.max(0, beat / beats * pages.scrollHeight - readLine()); pages.scrollTop = auto; };
-
-  const pause = () => {
-    playing = false; count.hidden = true; cancelAnimationFrame(raf);
-    playBtn.textContent = '▶ Rolar';
-    lock?.release().catch(() => {}); lock = null;
+  const top = el => el.offsetTop - pages.offsetTop;
+  const marked = () => !!(song && marks().length);
+  function follow() {
+    if (marking || Date.now() - touched < 3000) return;
+    let y;
+    if (original) y = duration() ? time() / duration() * pages.scrollHeight : 0;
+    else if (current) y = top(current) + (marked() ? 0 : part * current.offsetHeight);
+    else return;
+    const goal = Math.max(0, y - readLine());
+    // com marcações a linha muda de uma vez, então a rolagem desliza até ela
+    auto = marked() && Math.abs(goal - pages.scrollTop) > 3 ? pages.scrollTop + Math.sign(goal - pages.scrollTop) * Math.max(1, Math.abs(goal - pages.scrollTop) * 0.12) : goal;
+    pages.scrollTop = auto;
+  }
+  // Se a pessoa rolar com o dedo: com música, espera 3 s; sem música, continua dali.
+  const resync = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!song) {
+        const y = pages.scrollTop + readLine();
+        let frac = y / pages.scrollHeight;
+        if (!original && lines.length) frac = Math.max(0, lines.findLastIndex(l => top(l) <= y)) / lines.length;
+        beat = pages.scrollTop <= 0 ? 0 : Math.min(beats(), frac * beats());
+        touched = 0; update();
+      }
+    }, 300);
   };
+  const userScroll = () => { touched = Date.now(); resync(); };
+  pages.addEventListener('wheel', userScroll, { passive: true });
+  pages.addEventListener('touchmove', userScroll, { passive: true });
+  pages.addEventListener('scroll', () => { if (touched && Math.abs(pages.scrollTop - auto) > 3) resync(); }, { passive: true });
+
+  // ----- controles -----
+  const playBtn = h('button', { class: 'primary' });
+  const info = h('span', { class: 'mute' });
+  const seek = h('input', { type: 'range', min: 0, max: 1000, value: 0, class: 'seek', oninput: () => {
+    const t = seek.value / 1000 * duration();
+    if (song) audio.currentTime = t || 0; else beat = t * bpm() / 60;
+    touched = 0; update(); follow();
+  } });
+  const playing = () => (song ? Player.id === song.id && !audio.paused : rolling);
+  function update() {
+    playBtn.textContent = playing() ? '⏸' : '▶';
+    info.textContent = `${fmt(time())} / ${fmt(duration())}`;
+    if (document.activeElement !== seek) seek.value = duration() ? time() / duration() * 1000 : 0;
+    karaoke();
+  }
+
+  const stopRoll = () => { rolling = false; countIn = 0; count.hidden = true; };
   const frame = now => {
-    const delta = Math.min(0.1, (now - last) / 1000) * bpm / 60; // em batidas
+    const delta = Math.min(0.1, (now - last) / 1000) * bpm() / 60;
     last = now;
     const before = Math.floor(acc);
     acc += delta;
     const tick = Math.floor(acc) !== before;
-    if (countIn > 0) {
-      if (tick) { countIn--; if (countIn) { click(); count.textContent = countIn; } else count.hidden = true; }
-    } else {
-      beat = Math.min(beats, beat + delta);
-      if (tick && metro) click(Math.floor(beat) % c.tempos === 0);
-      scrollToBeat(); updateInfo();
-      if (beat >= beats) return pause();
+    if (rolling) {
+      if (countIn > 0) {
+        if (tick) { countIn--; if (countIn) { click(); count.textContent = countIn; } else count.hidden = true; }
+      } else {
+        beat = Math.min(beats(), beat + delta);
+        if (tick && metro) click(Math.floor(beat) % tempos() === 0);
+        if (beat >= beats()) stopRoll();
+      }
     }
+    update();
+    if (playing() && !countIn) follow();
     raf = requestAnimationFrame(frame);
   };
-  const play = async () => {
-    if (playing) return pause();
-    if (beat >= beats) beat = 0;
-    playing = true; acc = 0; countIn = +c.tempos; last = performance.now();
-    playBtn.textContent = '⏸ Pausar';
-    count.textContent = countIn; count.hidden = false; click(true);
-    raf = requestAnimationFrame(frame);
-    try { lock = await navigator.wakeLock?.request('screen'); } catch { /* tela pode apagar */ }
-  };
-  playBtn.onclick = play;
 
-  // Se a pessoa rolar com o dedo ou mouse, a contagem continua dali.
-  pages.onscroll = () => {
-    if (Math.abs(pages.scrollTop - auto) < 4) return;
-    auto = pages.scrollTop;
-    beat = auto <= 0 ? 0 : Math.min(beats, (auto + readLine()) / pages.scrollHeight * beats);
-    updateInfo();
-  };
-
-  const onKey = e => {
-    if (e.code === 'Space' && !/INPUT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); play(); }
-    if (e.code === 'Escape') closeViewer();
-  };
-  const viewer = h('div', { id: 'viewer' },
-    h('div', { class: 'bar' },
-      h('button', { onclick: () => closeViewer() }, '← Voltar'),
-      h('b', {}, c.nome), playBtn,
-      h('button', { onclick: () => { pause(); beat = 0; pages.scrollTop = auto = 0; updateInfo(); } }, '⏮ Início'),
-      h('label', { class: 'row' }, 'BPM', bpmInput), metroBtn, info),
-    pages, count);
-  document.body.append(viewer);
-  document.addEventListener('keydown', onKey);
-  updateInfo();
-
-  let url;
-  closeViewer = () => {
-    closed = true; pause(); viewer.remove();
-    document.removeEventListener('keydown', onKey);
-    if (url) URL.revokeObjectURL(url);
-    closeViewer = () => {};
-  };
-
-  try {
-    if (c.file.type.startsWith('image/')) {
-      url = URL.createObjectURL(c.file);
-      pages.replaceChildren(h('img', { src: url, alt: c.nome }));
+  const toggle = () => {
+    touched = 0;
+    if (song) {
+      Player.load(song);
+      if (audio.paused) audio.play().catch(() => toast('Não consegui tocar esse arquivo.')); else audio.pause();
       return;
     }
-    const data = await c.file.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
-    pages.replaceChildren();
-    for (let n = 1; n <= pdf.numPages && !closed; n++) {
-      const page = await pdf.getPage(n);
-      const base = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: Math.min(2.5, Math.min(1600, Math.max(900, screen.width * devicePixelRatio)) / base.width) });
-      const canvas = h('canvas', { width: vp.width, height: vp.height });
-      pages.append(canvas);
-      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-    }
-  } catch (e) {
-    console.error(e);
-    pages.replaceChildren(h('p', {}, 'Não consegui abrir esse arquivo. Veja se o PDF não está protegido por senha.'));
+    if (rolling) return stopRoll();
+    if (beat >= beats()) beat = 0;
+    rolling = true; acc = 0; countIn = tempos(); last = performance.now();
+    count.textContent = countIn; count.hidden = false; click(true);
+  };
+  playBtn.onclick = toggle;
+
+  // ----- marcar o tempo de cada linha -----
+  const markBar = h('div', { class: 'bar mark-bar', hidden: true });
+  let nextLine = 0;
+  const showNext = () => {
+    lines.forEach((l, i) => l.classList.toggle('next', marking && i === nextLine));
+    lines[nextLine]?.scrollIntoView({ block: 'center' });
+  };
+  function tapLine(i) {
+    if (!marking) return;
+    c.marcas = [...marks(), { t: Math.max(0, audio.currentTime - 0.15), line: i }].sort((a, b) => a.t - b.t);
+    nextLine = i + 1;
+    save(); showNext();
   }
+  const setMarking = on => {
+    marking = on;
+    markBar.hidden = !on;
+    pages.classList.toggle('marking', on);
+    if (on) {
+      nextLine = 0; c.marcas = []; save();
+      Player.load(song);
+      audio.currentTime = 0; audio.play().catch(() => toast('Toque em ▶ para começar a música.'));
+    }
+    showNext();
+  };
+  markBar.append(
+    h('button', { class: 'primary big', onclick: () => { if (nextLine < lines.length) tapLine(nextLine); } }, 'Começou a linha destacada'),
+    h('button', { onclick: () => {
+      const m = marks();
+      if (!m.length) return;
+      const lastMark = m[m.length - 1];
+      c.marcas = m.slice(0, -1); nextLine = lastMark.line; audio.currentTime = Math.max(0, lastMark.t - 3);
+      save(); showNext();
+    } }, '↩ Desfazer'),
+    h('button', { onclick: () => { setMarking(false); audio.currentTime = 0; touched = 0; toast('Pronto! Agora a letra acompanha a música.'); } }, 'Concluir'),
+    h('span', { class: 'mute' }, 'Toque no botão quando cada linha começar. Se uma parte repetir, toque na própria linha.'));
+
+  // ----- painéis -----
+  const panel = h('div', { class: 'panel', hidden: true });
+  let openPanel = '';
+  const togglePanel = name => { openPanel = openPanel === name ? '' : name; renderPanel(); };
+  const step = (label, fn) => h('button', { onclick: fn }, label);
+
+  async function renderPanel() {
+    panel.hidden = !openPanel;
+    if (openPanel === 'ajustes') {
+      const songs = (await DB.all('musicas')).sort(byName);
+      const link = async id => { c.musicaId = id; c.marcas = []; await save(); Player.stop(); openViewer(c); };
+      const sel = h('select', { onchange: () => link(sel.value) }, h('option', { value: '' }, 'Nenhuma música'), songs.map(s => h('option', { value: s.id }, s.nome)));
+      sel.value = c.musicaId || '';
+      const upload = h('input', { type: 'file', accept: '.mp3,.wav,audio/mpeg,audio/wav', hidden: true, onchange: async () => {
+        const file = upload.files[0];
+        if (!file) return;
+        const s = { id: uid(), nome: file.name.replace(/\.[^.]+$/, ''), file };
+        await DB.put('musicas', s);
+        link(s.id);
+      } });
+      const changeKey = d => { shift = (shift + d) % 12; c.transp = shift; save(); draw(); renderPanel(); };
+      const changeFont = d => { font = Math.min(32, Math.max(11, font + d)); localStorage.setItem('fonte', font); pages.style.fontSize = font + 'px'; };
+      const bpmInput = h('input', { type: 'number', value: bpm(), min: 20, max: 300, onchange: () => { c.bpm = String(+bpmInput.value || bpm()); save(); update(); } });
+      const speed = h('select', { onchange: () => { Player.speed.value = speed.value; audio.playbackRate = +speed.value; } },
+        [...Player.speed.options].map(o => h('option', { value: o.value }, o.textContent)));
+      speed.value = Player.speed.value;
+      panel.replaceChildren(...[
+        h('div', { class: 'row' }, 'Tom', step('−½', () => changeKey(-1)), h('b', {}, shifted(key()) || '?'), step('+½', () => changeKey(1)),
+          shift ? step('Original', () => changeKey(-shift)) : null, 'Letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
+        shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
+        h('div', { class: 'row' }, sel, h('label', { class: 'btn' }, '+ Enviar música', upload),
+          song ? speed : h('label', { class: 'row' }, 'BPM', bpmInput),
+          song ? null : step(metro ? 'Metrônomo ligado' : 'Metrônomo', () => { metro = !metro; renderPanel(); })),
+        h('div', { class: 'row' },
+          song && !original ? step('🎤 Marcar tempo do karaokê', () => { if (marks().length && !confirm('Marcar de novo? As marcações atuais serão apagadas.')) return; openPanel = ''; renderPanel(); setMarking(true); }) : null,
+          song && marks().length ? step('Apagar marcações', () => { c.marcas = []; save(); renderPanel(); }) : null,
+          c.file ? step(original ? 'Ver cifra' : 'Ver original', () => {
+            if (original && !c.texto?.trim()) return toast('Não há cifra em texto. Toque em Editar para colar.');
+            original = !original; draw(); renderPanel();
+          }) : null,
+          step('Editar', async () => { const next = await editCifra(c); if (next) openViewer(next); })),
+        song && !marks().length ? h('p', { class: 'mute' }, 'O karaokê está estimado. Use "Marcar tempo" uma vez para ficar no tempo certo.') : null,
+      ].filter(Boolean));
+    }
+    if (openPanel === 'improviso') renderImpro();
+  }
+
+  let chosen = 0;
+  function renderImpro() {
+    const k = shifted(key());
+    const keys = [...MIX, ...MIX.map(n => n + 'm')];
+    const sel = h('select', { onchange: () => { c.tom = transposeChord(sel.value, -shift); save(); chosen = 0; renderImpro(); } },
+      h('option', { value: '' }, 'Escolha o tom'), keys.map(n => h('option', { value: n }, n)));
+    const norm = k && MIX[pitch(k.replace(/m$/, ''))] + (k.endsWith('m') ? 'm' : '');
+    sel.value = norm || '';
+    const out = [h('div', { class: 'row' }, h('b', {}, 'Tom para improvisar'), sel,
+      h('span', { class: 'mute' }, c.tom ? '' : k ? '(sugerido pelos acordes)' : ''))];
+    if (k) {
+      const ideas = scaleIdeas(k, chordsOf(c.texto).map(x => transposeChord(x, shift)));
+      const [root, shape, why] = ideas[Math.min(chosen, ideas.length - 1)];
+      out.push(h('div', { class: 'row' }, ideas.map(([r, s], i) => h('button', { class: i === chosen ? 'on' : '', onclick: () => { chosen = i; renderImpro(); } }, `${r} ${s}`))),
+        h('p', {}, why), ...fretboard(root, shape));
+    }
+    const rhythm = rhythmIdeas(bpm(), tempos());
+    out.push(h('h3', {}, 'Ritmo'), h('p', {}, h('b', {}, rhythm[0])), h('p', {}, rhythm[1]), h('pre', {}, rhythm[2]));
+    if (song) out.push(h('button', { onclick: async e => {
+      e.target.disabled = true; e.target.textContent = 'Ouvindo a música…';
+      try {
+        const found = await detectBpm(song.file);
+        if (found) { c.bpm = String(found); await save(); toast(`Andamento estimado: ${found} BPM. Se parecer o dobro ou a metade, corrija em Ajustes.`); }
+      } catch (err) { console.error(err); toast('Não consegui analisar essa música.'); }
+      renderImpro();
+    } }, 'Estimar o BPM pela música'));
+    panel.replaceChildren(...out);
+  }
+
+  const onKey = e => {
+    if (document.querySelector('dialog')) return;
+    if (e.code === 'Space' && !/INPUT|BUTTON|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); toggle(); }
+    if (e.code === 'Escape') closeViewer();
+  };
+
+  const viewer = h('div', { id: 'viewer' },
+    h('div', { class: 'bar' },
+      h('button', { onclick: () => closeViewer() }, '←'),
+      h('b', { class: 'title' }, c.nome),
+      h('button', { onclick: () => togglePanel('improviso') }, '🎸 Improvisar'),
+      h('button', { onclick: () => togglePanel('ajustes') }, '⚙ Ajustes')),
+    panel, pages, markBar,
+    h('div', { class: 'bar controls' }, playBtn,
+      h('button', { onclick: () => { stopRoll(); beat = 0; if (song && Player.id === song.id) audio.currentTime = 0; pages.scrollTop = 0; touched = 0; update(); } }, '⏮'),
+      seek, info),
+    count);
+  document.body.append(viewer);
+  document.body.classList.add('viewing');
+  document.addEventListener('keydown', onKey);
+  if (song) Player.load(song);
+
+  closeViewer = () => {
+    closed = true; stopRoll(); cancelAnimationFrame(raf); viewer.remove();
+    document.body.classList.remove('viewing');
+    document.removeEventListener('keydown', onKey);
+    if (song && Player.id === song.id) audio.pause();
+    lock?.release().catch(() => {});
+    if (url) URL.revokeObjectURL(url);
+    closeViewer = () => {};
+    if (window.current === 'cifras') TABS.cifras.render($('#tab-cifras'));
+  };
+
+  await draw();
+  if (closed) return;
+  last = performance.now();
+  raf = requestAnimationFrame(frame);
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { /* a tela pode apagar */ }
 }
 
 'use strict';
@@ -741,7 +1486,13 @@ const Player = {
   audio: h('audio', { controls: true, preload: 'auto' }),
   list: [], id: null, url: null, a: null, b: null,
   play(song) {
-    if (this.id === song.id) { this.audio.paused ? this.audio.play() : this.audio.pause(); return; }
+    if (this.id === song.id) { $('#player').hidden = false; this.audio.paused ? this.audio.play() : this.audio.pause(); return; }
+    this.load(song);
+    $('#player').hidden = false;
+    this.audio.play().catch(() => toast('Não consegui tocar esse arquivo.'));
+  },
+  load(song) {
+    if (this.id === song.id) return;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(song.file);
     this.id = song.id; this.a = this.b = null;
@@ -749,8 +1500,6 @@ const Player = {
     this.audio.playbackRate = +this.speed.value;
     this.title.textContent = song.nome;
     this.abBtn.textContent = 'Repetir trecho';
-    $('#player').hidden = false;
-    this.audio.play().catch(() => toast('Não consegui tocar esse arquivo.'));
     this.mark();
   },
   step(dir) {
@@ -777,7 +1526,10 @@ const Player = {
     } }, 'Repetir trecho');
     const loop = h('button', { onclick: () => { this.audio.loop = !this.audio.loop; loop.classList.toggle('on', this.audio.loop); } }, '🔁');
     this.audio.ontimeupdate = () => { if (this.b !== null && this.audio.currentTime >= this.b) this.audio.currentTime = this.a; };
-    this.audio.onended = () => (this.b !== null ? (this.audio.currentTime = this.a, this.audio.play()) : this.step(1));
+    this.audio.onended = () => {
+      if (this.b !== null) { this.audio.currentTime = this.a; this.audio.play(); }
+      else if (!document.body.classList.contains('viewing')) this.step(1); // na cifra, não pula de música
+    };
     $('#player').append(
       h('div', { class: 'row' }, this.title,
         h('button', { onclick: () => this.step(-1) }, '⏮'), h('button', { onclick: () => this.step(1) }, '⏭'),

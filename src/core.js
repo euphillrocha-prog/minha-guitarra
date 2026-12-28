@@ -58,6 +58,8 @@ function formDialog(title, fields) {
       if (f.type === 'select') i = h('select', {}, f.options.map(([v, t]) => h('option', { value: v }, t)));
       else if (f.type === 'textarea') i = h('textarea');
       else i = h('input', { type: f.type || 'text' });
+      if (f.mono) { i.className = 'mono'; i.wrap = 'off'; i.spellcheck = false; }
+      if (f.hint) i.placeholder = f.hint;
       if (f.required) i.required = true;
       if (f.type === 'number') { i.min = f.min || 0; i.step = 'any'; }
       i.value = f.value ?? '';

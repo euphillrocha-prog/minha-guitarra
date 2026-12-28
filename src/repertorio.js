@@ -3,7 +3,13 @@ const Player = {
   audio: h('audio', { controls: true, preload: 'auto' }),
   list: [], id: null, url: null, a: null, b: null,
   play(song) {
-    if (this.id === song.id) { this.audio.paused ? this.audio.play() : this.audio.pause(); return; }
+    if (this.id === song.id) { $('#player').hidden = false; this.audio.paused ? this.audio.play() : this.audio.pause(); return; }
+    this.load(song);
+    $('#player').hidden = false;
+    this.audio.play().catch(() => toast('Não consegui tocar esse arquivo.'));
+  },
+  load(song) {
+    if (this.id === song.id) return;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(song.file);
     this.id = song.id; this.a = this.b = null;
@@ -11,8 +17,6 @@ const Player = {
     this.audio.playbackRate = +this.speed.value;
     this.title.textContent = song.nome;
     this.abBtn.textContent = 'Repetir trecho';
-    $('#player').hidden = false;
-    this.audio.play().catch(() => toast('Não consegui tocar esse arquivo.'));
     this.mark();
   },
   step(dir) {
@@ -39,7 +43,10 @@ const Player = {
     } }, 'Repetir trecho');
     const loop = h('button', { onclick: () => { this.audio.loop = !this.audio.loop; loop.classList.toggle('on', this.audio.loop); } }, '🔁');
     this.audio.ontimeupdate = () => { if (this.b !== null && this.audio.currentTime >= this.b) this.audio.currentTime = this.a; };
-    this.audio.onended = () => (this.b !== null ? (this.audio.currentTime = this.a, this.audio.play()) : this.step(1));
+    this.audio.onended = () => {
+      if (this.b !== null) { this.audio.currentTime = this.a; this.audio.play(); }
+      else if (!document.body.classList.contains('viewing')) this.step(1); // na cifra, não pula de música
+    };
     $('#player').append(
       h('div', { class: 'row' }, this.title,
         h('button', { onclick: () => this.step(-1) }, '⏮'), h('button', { onclick: () => this.step(1) }, '⏭'),

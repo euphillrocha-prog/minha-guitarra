@@ -13,6 +13,8 @@ const SHAPES = {
   'Lídio': [0, 2, 4, 6, 7, 9, 11],
   'Mixolídio': [0, 2, 4, 5, 7, 9, 10],
   'Lócrio': [0, 1, 3, 5, 6, 8, 10],
+  'Lídio b7': [0, 2, 4, 6, 7, 9, 10],
+  'Alterada': [0, 1, 3, 4, 6, 8, 10],
   'Arpejo maior': [0, 4, 7],
   'Arpejo menor': [0, 3, 7],
   'Arpejo maj7': [0, 4, 7, 11],
@@ -21,108 +23,255 @@ const SHAPES = {
   'Arpejo m7(b5)': [0, 3, 6, 10],
 };
 
-// Cada lição: [módulo, título, blocos]. Bloco: texto, {t: tabela} ou {p: desenho/tablatura}.
-const LESSONS = [
-  ['1. Começando', 'Partes da guitarra e postura', [
-    'Partes principais: headstock (mão) com as tarraxas, nut (pestana), braço com trastes e casas, corpo, captadores, ponte, chave seletora e botões de volume e tonalidade.',
-    'Postura: coluna reta, ombros soltos, braço da guitarra levemente inclinado para cima. O polegar da mão esquerda apoia atrás do braço e os dedos descem arqueados, tocando com a ponta.',
-    'Dedos da mão esquerda: 1 indicador, 2 médio, 3 anelar, 4 mínimo. Aperte perto do traste (o metal), não no meio da casa: soa limpo com menos força.',
-    'Palheta: segure entre o polegar e a lateral do indicador, deixando só a ponta para fora. O movimento é pequeno e vem do punho.']],
-  ['1. Começando', 'Cordas, notas e o braço', [
-    'Da mais fina para a mais grossa: 1ª E (Mi), 2ª B (Si), 3ª G (Sol), 4ª D (Ré), 5ª A (Lá), 6ª E (Mi).',
-    'São 12 notas: C, C#, D, D#, E, F, F#, G, G#, A, A#, B. Cada casa sobe 1 semitom. Não existe sustenido entre E–F nem entre B–C.',
-    'Em cifra: C = Dó, D = Ré, E = Mi, F = Fá, G = Sol, A = Lá, B = Si. # é sustenido (sobe 1 semitom) e b é bemol (desce 1). C# e Db são o mesmo som.',
-    'Na casa 12 as notas se repetem uma oitava acima. Comece decorando as notas naturais da 6ª e da 5ª corda, que servem de tônica para quase todos os acordes.',
-    { t: [['Casa', '0', '1', '3', '5', '7', '8', '10', '12'], ['6ª corda', 'E', 'F', 'G', 'A', 'B', 'C', 'D', 'E'], ['5ª corda', 'A', 'A#', 'C', 'D', 'E', 'F', 'G', 'A']] }]],
-  ['1. Começando', 'Como ler cifra, tablatura e diagrama', [
-    'Cifra: a letra do acorde fica em cima da sílaba onde ele entra. Am = Lá menor, G7 = Sol com sétima, D/F# = Ré com o baixo em Fá#.',
-    'Tablatura: 6 linhas são as cordas (a de cima é a fina). O número é a casa; 0 é corda solta. Números empilhados tocam juntos.',
-    { p: 'e|-------0---|\nB|-----1-----|\nG|---2-------|\nD|-2---------|\nA|0----------|\nE|-----------|   (arpejo de Am)' },
-    'Sinais comuns: h = hammer-on, p = pull-off, / e \\ = slide, b = bend, ~ = vibrato, x = nota abafada, PM = palm mute.',
-    'Partitura: a guitarra é escrita uma oitava acima do que soa. Na clave de sol, as linhas são E G B D F e os espaços F A C E.']],
-  ['2. Ritmo', 'Tempo, BPM e figuras', [
-    'BPM = batidas por minuto. Compasso é o grupo de tempos: 4/4 (o mais comum), 3/4 (valsa), 6/8 (balanço em dois grupos de três).',
-    { t: [['Figura', 'Tempos em 4/4'], ['Semibreve', '4'], ['Mínima', '2'], ['Semínima', '1'], ['Colcheia', '1/2'], ['Semicolcheia', '1/4']] },
-    'Conte em voz alta: semínimas "1 2 3 4"; colcheias "1 e 2 e"; semicolcheias "1 e a e"; tercinas "1-ta-ta".',
-    'Estude sempre com metrônomo: comece num andamento em que saia 100% limpo e suba de 5 em 5 BPM.']],
-  ['2. Ritmo', 'Palhetada e batidas', [
-    'Palhetada alternada: uma para baixo (↓), uma para cima (↑), sem repetir. A mão segue o pulso mesmo quando não toca.',
-    { p: 'Pop/rock     1 e 2 e 3 e 4 e\n             ↓   ↓ ↑   ↑ ↓ ↑\n\nBalada       ↓   ↓   ↓ ↑ ↓ ↑\n\nWorship 6/8  ↓ . . ↓ ↑ ↓' },
-    'Palm mute: encoste a lateral da mão direita nas cordas, junto da ponte, para um som abafado e percussivo.',
-    'Outras técnicas de palheta: sweep (um só movimento atravessando cordas), economy picking e híbrida (palheta + dedos).']],
-  ['3. Teoria', 'Intervalos', [
-    'Intervalo é a distância entre duas notas, medida em semitons. É a base de escalas e acordes.',
-    { t: [['Semitons', 'Intervalo', 'A partir de C'], ['0', 'Tônica (1)', 'C'], ['1', '2ª menor (b2)', 'Db'], ['2', '2ª maior (2)', 'D'], ['3', '3ª menor (b3)', 'Eb'], ['4', '3ª maior (3)', 'E'], ['5', '4ª justa (4)', 'F'], ['6', '4ª aum./5ª dim.', 'F# / Gb'], ['7', '5ª justa (5)', 'G'], ['8', '6ª menor (b6)', 'Ab'], ['9', '6ª maior (6)', 'A'], ['10', '7ª menor (b7)', 'Bb'], ['11', '7ª maior (7M)', 'B'], ['12', 'Oitava (8)', 'C']] },
-    'Desenho do power chord: tônica + 5ª (2 casas à frente, na corda abaixo). A oitava fica 2 casas à frente e 2 cordas abaixo (3 casas quando cruza a corda B).']],
-  ['3. Teoria', 'Escala maior e tonalidades', [
-    'Fórmula da escala maior: Tom – Tom – Semitom – Tom – Tom – Tom – Semitom. Em C: C D E F G A B.',
-    { t: [['Tom', 'Armadura', 'Relativa menor'], ['C', 'nenhum acidente', 'Am'], ['G', '1 # (F)', 'Em'], ['D', '2 # (F C)', 'Bm'], ['A', '3 # (F C G)', 'F#m'], ['E', '4 # (F C G D)', 'C#m'], ['B', '5 # (F C G D A)', 'G#m'], ['F', '1 b (B)', 'Dm'], ['Bb', '2 b (B E)', 'Gm'], ['Eb', '3 b (B E A)', 'Cm'], ['Ab', '4 b (B E A D)', 'Fm']] },
-    'Ciclo das quintas: C → G → D → A → E → B → F# (cada passo ganha um #). No sentido contrário, C → F → Bb → Eb (cada passo ganha um b).']],
-  ['3. Teoria', 'Escalas menores', [
-    'Menor natural: 1 2 b3 4 5 b6 b7. É a escala maior começando do 6º grau (Am usa as notas de C).',
-    'Menor harmônica: 7ª maior (1 2 b3 4 5 b6 7). Cria o acorde V7 que puxa de volta para o menor.',
-    'Menor melódica: 6ª e 7ª maiores (1 2 b3 4 5 6 7). Muito usada no jazz.']],
-  ['3. Teoria', 'Pentatônica e blues', [
-    'Pentatônica menor (1 b3 4 5 b7) é a porta de entrada do solo. O 1º desenho, em Am, na casa 5:',
-    { p: 'e|-5--8-|\nB|-5--8-|\nG|-5--7-|\nD|-5--7-|\nA|-5--7-|\nE|-5--8-|' },
-    'São 5 desenhos que se encaixam ao longo do braço. A pentatônica maior usa os mesmos desenhos da menor relativa (C maior = A menor).',
-    'Escala de blues: pentatônica menor + b5 (a "blue note"), usada como nota de passagem.']],
-  ['3. Teoria', 'Modos gregos', [
-    'São as 7 escalas tiradas da escala maior, começando cada uma de um grau.',
-    { t: [['Modo', 'Fórmula', 'Sensação', 'Use sobre'], ['Jônio', '1 2 3 4 5 6 7', 'alegre', 'maj7'], ['Dórico', '1 2 b3 4 5 6 b7', 'menor elegante', 'm7'], ['Frígio', '1 b2 b3 4 5 b6 b7', 'espanhol, tenso', 'm7'], ['Lídio', '1 2 3 #4 5 6 7', 'sonhador', 'maj7(#11)'], ['Mixolídio', '1 2 3 4 5 6 b7', 'rock, blues', '7'], ['Eólio', '1 2 b3 4 5 b6 b7', 'triste', 'm7'], ['Lócrio', '1 b2 b3 4 b5 b6 b7', 'instável', 'm7(b5)']] },
-    'Dica: toque o modo sobre um acorde parado (ou um baixo contínuo) para ouvir a cor da nota característica.']],
-  ['4. Acordes', 'Acordes abertos e pestana', [
-    { p: '        E A D G B e          E A D G B e\nC       x 3 2 0 1 0    Am    x 0 2 2 1 0\nA       x 0 2 2 2 0    Em    0 2 2 0 0 0\nG       3 2 0 0 0 3    Dm    x x 0 2 3 1\nE       0 2 2 1 0 0    E7    0 2 0 1 0 0\nD       x x 0 2 3 2    A7    x 0 2 0 2 0' },
-    'Pestana: o indicador prende várias cordas e o desenho anda pelo braço. A nota na corda grossa dá o nome do acorde.',
-    { p: 'Forma de E (tônica na 6ª) — F: 1 3 3 2 1 1\nForma de A (tônica na 5ª) — B: x 2 4 4 4 2' }]],
-  ['4. Acordes', 'Como os acordes são formados', [
-    'Tríade = três notas da escala, pulando de uma em uma.',
-    { t: [['Acorde', 'Fórmula', 'Exemplo'], ['Maior', '1 3 5', 'C E G'], ['Menor (m)', '1 b3 5', 'C Eb G'], ['Diminuto (°)', '1 b3 b5', 'C Eb Gb'], ['Aumentado (+)', '1 3 #5', 'C E G#'], ['sus2', '1 2 5', 'C D G'], ['sus4', '1 4 5', 'C F G'], ['maj7 / 7M', '1 3 5 7', 'C E G B'], ['7', '1 3 5 b7', 'C E G Bb'], ['m7', '1 b3 5 b7', 'C Eb G Bb'], ['m7(b5)', '1 b3 b5 b7', 'C Eb Gb Bb'], ['add9', '1 3 5 9', 'C E G D']] },
-    'Inversão: quando o baixo não é a tônica (C/E tem o baixo na 3ª).']],
-  ['4. Acordes', 'Campo harmônico', [
-    'Montando uma tríade em cada grau da escala maior, saem os acordes "da mesma família": I, IIm, IIIm, IV, V, VIm, VII°.',
-    { t: [['Tom', 'I', 'IIm', 'IIIm', 'IV', 'V', 'VIm', 'VII°'], ['C', 'C', 'Dm', 'Em', 'F', 'G', 'Am', 'B°'], ['D', 'D', 'Em', 'F#m', 'G', 'A', 'Bm', 'C#°'], ['E', 'E', 'F#m', 'G#m', 'A', 'B', 'C#m', 'D#°'], ['F', 'F', 'Gm', 'Am', 'Bb', 'C', 'Dm', 'E°'], ['G', 'G', 'Am', 'Bm', 'C', 'D', 'Em', 'F#°'], ['A', 'A', 'Bm', 'C#m', 'D', 'E', 'F#m', 'G#°'], ['B', 'B', 'C#m', 'D#m', 'E', 'F#', 'G#m', 'A#°']] },
-    'Funções: tônica (I, IIIm, VIm) = repouso; subdominante (IIm, IV) = movimento; dominante (V, VII°) = tensão que pede resolução.',
-    'Com sétimas: Imaj7, IIm7, IIIm7, IVmaj7, V7, VIm7, VIIm7(b5).']],
-  ['4. Acordes', 'Progressões e transposição', [
-    { t: [['Progressão', 'Em G', 'Onde aparece'], ['I – V – VIm – IV', 'G D Em C', 'pop, louvor'], ['I – IV – V', 'G C D', 'rock, sertanejo'], ['VIm – IV – I – V', 'Em C G D', 'baladas'], ['IIm – V – I', 'Am D G', 'jazz, bossa'], ['Blues 12 compassos', 'G G G G C C G G D C G D', 'blues']] },
-    'Para mudar de tom: descubra o grau de cada acorde no tom original e troque pelo mesmo grau no tom novo. O capotraste sobe o tom mantendo os desenhos (1 casa = 1 semitom).']],
-  ['4. Acordes', 'Sistema CAGED', [
-    'Os cinco desenhos abertos C, A, G, E e D se repetem ao longo do braço, nessa ordem, formando o mesmo acorde em regiões diferentes.',
-    'Exemplo em C maior: forma de C (casa 0), forma de A (casa 3), forma de G (casa 5), forma de E (casa 8), forma de D (casa 10).',
-    'Cada forma tem uma escala e um arpejo por perto: é o mapa para sair do "quadrado" nos solos.']],
-  ['5. Técnica', 'Técnicas de expressão', [
-    'Hammer-on: martele a próxima nota sem palhetar. Pull-off: puxe o dedo para soar a nota de trás.',
-    'Slide: deslize sem aliviar a pressão. Bend: empurre a corda até a nota alvo (confira no afinador). Vibrato: pequenos bends repetidos e no tempo.',
-    'Tapping: a mão direita martela notas no braço. Harmônicos naturais: encoste sem apertar sobre os trastes 12, 7 ou 5 e palhete.',
-    'Abafamento: a lateral da mão direita cala as cordas graves e o indicador esquerdo cala as agudas. É o que deixa o solo limpo com distorção.']],
-  ['5. Técnica', 'Timbre: amplificador e pedais', [
-    'Captador do braço: som cheio e macio. Captador da ponte: brilhante e cortante.',
-    'Controles: ganho (distorção), graves, médios, agudos e volume. Comece tudo no meio e ajuste de ouvido.',
-    'Ordem comum dos pedais: afinador → compressor/wah → overdrive/distorção → modulação (chorus, phaser) → delay → reverb.']],
-  ['6. Rotina', 'Plano de estudo diário', [
-    'Melhor 30 minutos todo dia do que 4 horas no fim de semana.',
-    { t: [['Tempo', 'O quê'], ['5 min', 'Aquecimento: cromático 1-2-3-4 em todas as cordas'], ['8 min', 'Escalas com metrônomo (ritmos diferentes)'], ['7 min', 'Acordes, trocas e campo harmônico'], ['10 min', 'Música do repertório']] },
-    'Treine o ouvido: cante a nota antes de tocar e tente tirar melodias simples sem olhar a cifra. Grave-se uma vez por semana e compare.']],
-];
+// Blocos de uma lição: texto, {t: tabela}, {p: tablatura}, {neck: [tônica, escala, casa inicial, casa final, título]},
+// {chords: ['C7M', ...]} (toque para ver) e {shapes: [[rótulo, casas]]} (desenhos prontos).
+const E = (title, blocks) => ({ title, blocks });
 
-function fretboard(root, shape) {
+// Monta um acorde nas cordas dadas, com as notas na ordem pedida (da grave para a aguda).
+function voicing(strings, pcs) {
+  let best = null;
+  const walk = (i, frets, last) => {
+    if (i === strings.length) {
+      const pressed = frets.filter(f => f > 0);
+      const span = pressed.length ? Math.max(...pressed) - Math.min(...pressed) : 0;
+      const score = span * 10 + Math.max(...frets);
+      if (span <= 4 && (!best || score < best.score)) best = { score, frets };
+      return;
+    }
+    for (let f = 0; f <= 15; f++) {
+      const n = OPEN_STRINGS[strings[i]] + f;
+      if (n % 12 === pcs[i] && n > last) walk(i + 1, [...frets, f], n);
+    }
+  };
+  walk(0, [], 0);
+  const out = [-1, -1, -1, -1, -1, -1];
+  best?.frets.forEach((f, i) => (out[strings[i]] = f));
+  return out;
+}
+// pcs por grau: 0 = tônica, 1 = terça, 2 = quinta, 3 = sétima
+const inversions = (strings, notes, orders) => orders.map(([label, order]) => [label, voicing(strings, order.map(i => pitch(notes[i])))]);
+const TRIAD = [['Fundamental', [0, 1, 2]], ['1ª inversão', [1, 2, 0]], ['2ª inversão', [2, 0, 1]]];
+const DROP2 = [['Fundamental', [0, 2, 3, 1]], ['1ª inversão', [1, 3, 0, 2]], ['2ª inversão', [2, 0, 1, 3]], ['3ª inversão', [3, 1, 2, 0]]];
+const DROP3 = [['Fundamental', [0, 3, 1, 2]], ['1ª inversão', [1, 0, 2, 3]], ['2ª inversão', [2, 1, 3, 0]], ['3ª inversão', [3, 2, 0, 1]]];
+
+const STAGES = [
+  { id: 'e1', title: 'Mapa do braço', bpm: 70,
+    test: 'Achar qualquer nota do braço em menos de 2 segundos.',
+    lessons: [
+      E('Escala: as notas nas 6 cordas', [
+        'Decore primeiro as naturais da 6ª e da 5ª corda. As outras saem pelos desenhos de oitava.',
+        { p: 'Oitavas (mesma nota, mais aguda):\n6ª e 5ª corda → 2 cordas abaixo, 2 casas à frente\n4ª e 3ª corda → 2 cordas abaixo, 3 casas à frente\n6ª e 1ª corda → mesma casa' },
+        'Exercício: escolha uma nota e toque-a nas 6 cordas, no metrônomo, uma por clique.',
+        { neck: ['C', 'Escala maior', 0, 12, 'Notas naturais até a casa 12'] }]),
+      E('Acorde: intervalos no braço', [
+        'Intervalo é a distância até a tônica. Saber onde ficam 3ª, 5ª e 7ª é o que permite montar qualquer acorde.',
+        { t: [['A partir da tônica na 6ª ou 5ª corda', 'Onde está'], ['3ª maior', 'corda abaixo, 1 casa atrás'], ['3ª menor', 'corda abaixo, 2 casas atrás'], ['5ª justa', 'corda abaixo, 2 casas à frente'], ['7ª menor', '2 cordas abaixo, mesma casa'], ['7ª maior', '2 cordas abaixo, 1 casa à frente'], ['Oitava', '2 cordas abaixo, 2 casas à frente']] },
+        'Atenção: ao cruzar da 3ª para a 2ª corda, some 1 casa.',
+        'Exercício: escolha uma tônica e toque, falando o nome: 1, 3, 5, 7, 8.']),
+      E('Improviso: pentatônica com direção', [
+        'Use só o 1º desenho. Toda frase termina na tônica (laranja). Frases curtas, com silêncio entre elas.',
+        { neck: ['A', 'Pentatônica menor', 5, 8, '1º desenho em Am'] },
+        'Exercício: 4 compassos tocando, 4 compassos em silêncio cantando a próxima frase.']),
+      E('Velocidade: palhetada alternada', [
+        'Semicolcheias: 4 notas por clique, sempre ↓ ↑ ↓ ↑, com movimento pequeno. Comece em 70 BPM.',
+        { p: 'Cromático 1-2-3-4, corda por corda, subindo e descendo:\ne|--------------------------------5-6-7-8-|\nB|----------------------------5-6---------|\n...\nA|---------5-6-7-8------------------------|\nE|-5-6-7-8--------------------------------|' },
+        'Deixe os dedos perto das cordas e não levante o dedo anterior antes da hora.']),
+    ] },
+  { id: 'e2', title: 'Tríades', bpm: 80,
+    test: 'Tocar uma música inteira só com tríades, sem pular pelo braço.',
+    lessons: [
+      E('Acorde: tríades maiores e menores', [
+        'Três notas (1, 3, 5) em cada grupo de três cordas. Invertendo a ordem, o acorde aparece em três regiões. Toque num desenho para ouvir.',
+        'C maior nas cordas G, B e E:', { shapes: inversions([3, 4, 5], ['C', 'E', 'G'], TRIAD) },
+        'C maior nas cordas D, G e B:', { shapes: inversions([2, 3, 4], ['C', 'E', 'G'], TRIAD) },
+        'A menor nas cordas G, B e E:', { shapes: inversions([3, 4, 5], ['A', 'C', 'E'], TRIAD) },
+        'A menor nas cordas D, G e B:', { shapes: inversions([2, 3, 4], ['A', 'C', 'E'], TRIAD) },
+        'Exercício: toque C – F – G usando sempre a inversão mais próxima da anterior.']),
+      E('Escala: os 5 desenhos da pentatônica', [
+        'Aprenda um por vez e depois ligue cada um ao vizinho: as notas da direita de um são as da esquerda do próximo.',
+        { neck: ['A', 'Pentatônica menor', 5, 8, '1º desenho'] }, { neck: ['A', 'Pentatônica menor', 7, 10, '2º desenho'] },
+        { neck: ['A', 'Pentatônica menor', 9, 13, '3º desenho'] }, { neck: ['A', 'Pentatônica menor', 12, 15, '4º desenho'] },
+        { neck: ['A', 'Pentatônica menor', 2, 5, '5º desenho'] },
+        'Exercício: suba um desenho, deslize para o próximo e desça por ele.']),
+      E('Improviso: terminar na nota do acorde', [
+        'Enquanto o acorde toca, encerre a frase numa das três notas dele. É o primeiro passo para o solo "conversar" com a base.',
+        { t: [['Acorde (tom de Am)', 'Notas para repousar'], ['Am', 'A  C  E'], ['C', 'C  E  G'], ['Dm', 'D  F  A'], ['G', 'G  B  D']] }]),
+      E('Velocidade: ligados', [
+        'Hammer-on (h) e pull-off (p): uma palhetada para várias notas. O som do ligado deve ter o mesmo volume da nota palhetada.',
+        { p: 'e|-----------------------5h8p5---|\nB|------------------5h8p5--------|\nG|-------------5h7p5-------------|\nD|--------5h7p5------------------|\nA|---5h7p5-----------------------|\nE|-------------------------------|' }]),
+    ] },
+  { id: 'e3', title: 'Escala maior e campo harmônico', bpm: 90,
+    test: 'Dizer os acordes de qualquer tom sem consultar.',
+    lessons: [
+      E('Escala: os 5 desenhos da escala maior (CAGED)', [
+        'Cada desenho acompanha uma forma de acorde. Em C maior:',
+        { neck: ['C', 'Escala maior', 0, 3, 'Forma de C'] }, { neck: ['C', 'Escala maior', 2, 6, 'Forma de A'] },
+        { neck: ['C', 'Escala maior', 4, 8, 'Forma de G'] }, { neck: ['C', 'Escala maior', 7, 10, 'Forma de E'] },
+        { neck: ['C', 'Escala maior', 9, 13, 'Forma de D'] },
+        'A relativa menor (Am) usa as mesmas notas: muda só a nota de repouso.']),
+      E('Acorde: campo harmônico com sétimas', [
+        'Os graus seguem sempre o mesmo padrão: I7M, IIm7, IIIm7, IV7M, V7, VIm7, VIIm7(b5).',
+        { t: [['Tom', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'], ['C', 'C7M', 'Dm7', 'Em7', 'F7M', 'G7', 'Am7', 'Bm7(b5)'], ['G', 'G7M', 'Am7', 'Bm7', 'C7M', 'D7', 'Em7', 'F#m7(b5)'], ['D', 'D7M', 'Em7', 'F#m7', 'G7M', 'A7', 'Bm7', 'C#m7(b5)'], ['A', 'A7M', 'Bm7', 'C#m7', 'D7M', 'E7', 'F#m7', 'G#m7(b5)'], ['E', 'E7M', 'F#m7', 'G#m7', 'A7M', 'B7', 'C#m7', 'D#m7(b5)']] },
+        { chords: ['C7M', 'Dm7', 'Em7', 'F7M', 'G7', 'Am7', 'Bm7(b5)'] }]),
+      E('Improviso: pergunta e resposta', [
+        'Frase 1 "pergunta": termina numa nota que pede continuação (2ª, 5ª ou 7ª). Frase 2 "resposta": começa parecida e termina na tônica.',
+        'Respeite a pausa. Cantar a frase antes de tocar ajuda a não sair subindo e descendo escala.']),
+      E('Velocidade: sequências de 3 e de 4', [
+        'Quebram o "sobe e desce" e treinam a troca de corda. Aplique na escala de C maior.',
+        { p: 'De 3 em 3:  C D E · D E F · E F G · F G A ...\nDe 4 em 4:  C D E F · D E F G · E F G A ...' },
+        'Faça subindo e descendo, sempre com palhetada alternada.']),
+    ] },
+  { id: 'e4', title: 'Notas-alvo', bpm: 100,
+    test: 'Ouvir a harmonia no seu solo, mesmo sem a base.',
+    lessons: [
+      E('Improviso: cair na 3ª ou na 7ª', [
+        'A 3ª e a 7ª dizem qual é o acorde. Mire numa delas exatamente na troca.',
+        { t: [['Acorde', '3ª', '7ª'], ['Dm7', 'F', 'C'], ['G7', 'B', 'F'], ['C7M', 'E', 'B']] },
+        'Repare: a 7ª de um acorde desce meio tom ou um tom até a 3ª do próximo (C → B, F → E).',
+        'Exercício: uma nota por acorde, só terças e sétimas. Depois preencha o caminho entre elas.']),
+      E('Escala: arpejos dentro dos desenhos', [
+        'Arpejo é o acorde tocado nota por nota. Ache-o dentro do desenho de escala que você já sabe.',
+        { neck: ['C', 'Arpejo maj7', 7, 10, 'C7M na forma de E'] }, { neck: ['D', 'Arpejo m7', 9, 13, 'Dm7'] },
+        { neck: ['G', 'Arpejo 7', 7, 10, 'G7'] }, { neck: ['B', 'Arpejo m7(b5)', 7, 10, 'Bm7(b5)'] }]),
+      E('Acorde: inversões com baixo, add9 e sus', [
+        'O baixo fora da tônica faz a linha do baixo caminhar. add9 e sus dão cor sem mudar a função do acorde.',
+        { chords: ['D/F#', 'G/B', 'C/E', 'A/C#', 'Cadd9', 'Gadd9', 'Dsus4', 'Asus4', 'Dsus2'] },
+        'Exercício: G – D/F# – Em – C9, ouvindo o baixo descer.']),
+      E('Velocidade: 3 notas por corda', [
+        'Mesma quantidade de notas em cada corda dá um movimento regular, ótimo para ganhar velocidade.',
+        { p: 'G maior, 3 notas por corda:\ne|--------------------------------5-7-8-|\nB|--------------------------5-7-8-------|\nG|--------------------4-5-7-------------|\nD|--------------4-5-7-------------------|\nA|--------3-5-7-------------------------|\nE|--3-5-7-------------------------------|' }]),
+    ] },
+  { id: 'e5', title: 'Modos', bpm: 110,
+    test: 'Reconhecer de ouvido maior, mixolídio e dórico.',
+    lessons: [
+      E('Escala: mixolídio e dórico primeiro', [
+        'São os dois que mais aparecem. Mixolídio: maior com b7. Dórico: menor com 6ª maior.',
+        { neck: ['G', 'Mixolídio', 2, 6, 'G mixolídio'] }, { neck: ['A', 'Dórico', 4, 8, 'A dórico'] },
+        'Depois: lídio (#4), frígio (b2) e eólio (b6).',
+        { neck: ['F', 'Lídio', 7, 10, 'F lídio'] }, { neck: ['E', 'Frígio', 7, 10, 'E frígio'] }]),
+      E('Acorde: tensões 9, 11 e 13', [
+        'São as notas 2, 4 e 6 uma oitava acima, somadas ao acorde com sétima.',
+        { chords: ['C7M(9)', 'Dm7(9)', 'Dm7(11)', 'G7(9)', 'G7(13)', 'Am7(9)'] },
+        'Na guitarra, a 5ª (e às vezes a tônica) costuma ser omitida para caber a tensão.']),
+      E('Improviso: a nota característica', [
+        'Deixe uma base parada (um acorde só) e destaque a nota que dá o nome ao modo.',
+        { t: [['Modo', 'Nota característica', 'Base'], ['Mixolídio', 'b7', 'G7'], ['Dórico', '6 maior', 'Am7'], ['Lídio', '#4', 'F7M'], ['Frígio', 'b2', 'Em'], ['Eólio', 'b6', 'Am']] },
+        'Alterne: 8 compassos em G maior e 8 em G mixolídio, até ouvir a diferença.']),
+      E('Velocidade: economy picking e sweep de 3 cordas', [
+        'Economy: ao mudar de corda, a palheta segue no mesmo sentido, num movimento só.',
+        'Sweep: a palheta "escorrega" pelas cordas e cada dedo solta a nota assim que ela soa.',
+        { p: 'Sweep em Am\n   ↓ ↓ ↓  h  p ↑ ↑\ne|-----5h8p5-------|\nB|---5-------5-----|\nG|-5-----------5---|' }]),
+    ] },
+  { id: 'e6', title: 'Fraseado e cor', bpm: 120,
+    test: 'Improvisar 2 minutos sem repetir as mesmas frases.',
+    lessons: [
+      E('Improviso: ouvido, motivo, bend e vibrato', [
+        'Tire um solo curto de ouvido por semana, frase por frase, e cante junto.',
+        'Motivo: crie uma ideia de 3 ou 4 notas e repita mudando o ritmo, o final ou a oitava.',
+        'Bend: toque antes a nota de chegada, depois suba a corda até ela. Confira no afinador. Vibrato: no tempo da música, largo e regular.']),
+      E('Escala: blues, cromatismo e menor harmônica', [
+        { neck: ['A', 'Blues', 5, 8, 'A blues (a "blue note" é o Eb)'] },
+        'Cromatismo de aproximação: chegue na nota-alvo vindo de meio tom abaixo ou acima, num tempo fraco.',
+        { neck: ['A', 'Menor harmônica', 4, 8, 'A menor harmônica'] },
+        'Use a menor harmônica em cima do V7 do tom menor (E7 em Am).']),
+      E('Acorde: dominantes secundários e empréstimo modal', [
+        'Dominante secundário: um V7 que "puxa" para um acorde do campo. Em C: A7 → Dm, D7 → G, E7 → Am, B7 → Em, C7 → F.',
+        'Empréstimo modal: acordes tomados do tom menor de mesmo nome. Em C: Fm, Bb, Ab e Eb.',
+        { chords: ['A7', 'D7', 'E7', 'Fm', 'Bb', 'Ab', 'Eb'] },
+        'Exercício: C – E7 – Am – C7 – F – Fm – C.']),
+      E('Velocidade: legato e sweep de 5 cordas', [
+        'Legato: palhete só a primeira nota de cada corda e ligue o resto.',
+        { p: 'Sweep em Am, forma de A na casa 12\ne|---------------12h17p12---------------|\nB|------------13----------13------------|\nG|---------14----------------14---------|\nD|------14----------------------14------|\nA|-12h15---------------------------15p12|' }]),
+    ] },
+  { id: 'e7', title: 'Avançado', bpm: 130,
+    test: 'Improvisar num II–V–I que muda de tom, sem se perder.',
+    lessons: [
+      E('Escala: menor melódica', [
+        { neck: ['A', 'Menor melódica', 4, 8, 'A menor melódica'] },
+        'Dois modos dela são os mais usados: lídio b7 (sobre dominante que não resolve) e alterada (sobre V7 que resolve).',
+        { neck: ['D', 'Lídio b7', 4, 8, 'D lídio b7'] }, { neck: ['G', 'Alterada', 2, 6, 'G alterada'] }]),
+      E('Acorde: drop 2, drop 3 e trítono', [
+        'Drop 2: tétrade em 4 cordas vizinhas. C7M nas cordas D, G, B e E:', { shapes: inversions([2, 3, 4, 5], ['C', 'E', 'G', 'B'], DROP2) },
+        'Drop 3: pula uma corda. C7M com o baixo na 6ª:', { shapes: inversions([0, 2, 3, 4], ['C', 'E', 'G', 'B'], DROP3) },
+        'Substituição de trítono: troque G7 por Db7. Os dois têm as mesmas 3ª e 7ª (B e F).',
+        { chords: ['Dm7', 'Db7', 'C7M'] }]),
+      E('Improviso: mudanças de tom (II–V–I)', [
+        { t: [['Tom', 'II', 'V', 'I'], ['C', 'Dm7', 'G7', 'C7M'], ['Bb', 'Cm7', 'F7', 'Bb7M'], ['Ab', 'Bbm7', 'Eb7', 'Ab7M'], ['Am (menor)', 'Bm7(b5)', 'E7', 'Am7']] },
+        'Comece com notas-alvo (3ª e 7ª), depois arpejos, depois as escalas.',
+        'Exercício: encadeie os tons de C, Bb e Ab sem parar o metrônomo.']),
+      E('Velocidade: tapping e palhetada híbrida', [
+        { p: 'Tapping em Am (T = dedo da mão direita)\ne|-T12p5h8-T12p5h8-T12p5h8-|\n\nHíbrida (P = palheta, m = médio, a = anelar)\n   P m a m\ne|-------5-----|\nB|-----5---5---|\nG|---5---------|' }]),
+    ] },
+];
+const LESSONS = STAGES.flatMap(st => st.lessons.map((l, i) => ({ ...l, id: `${st.id}-${i}` })));
+
+function fretboard(root, shape, from = 0, to = 15) {
   const r = NOTES.indexOf(root), set = SHAPES[shape];
-  const table = h('table', { class: 'fret' },
-    h('tr', {}, Array.from({ length: 16 }, (_, f) => h('th', {}, String(f)))),
-    [4, 11, 7, 2, 9, 4].map(open => h('tr', {}, Array.from({ length: 16 }, (_, f) => {
+  const frets = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const table = h('table', { class: to - from < 8 ? 'fret short' : 'fret' },
+    h('tr', {}, frets.map(f => h('th', {}, String(f)))),
+    [4, 11, 7, 2, 9, 4].map(open => h('tr', {}, frets.map(f => {
       const n = (open + f) % 12, step = (n - r + 12) % 12;
-      return h('td', {}, set.includes(step) ? h('span', { class: 'dot' + (step ? '' : ' root') }, NOTES[n]) : '');
+      return h('td', { class: f === 0 ? 'nut' : '' }, set.includes(step) ? h('span', { class: 'dot' + (step ? '' : ' root') }, NOTES[n]) : '');
     }))));
   return [h('p', { class: 'mute' }, 'Notas: ' + set.map(x => NOTES[(r + x) % 12]).join('  ') + '  (laranja = tônica)'),
     h('div', { class: 'scroll-x' }, table)];
 }
 
+function studyBlock(b) {
+  if (typeof b === 'string') return h('p', {}, b);
+  if (b.p) return h('pre', {}, b.p);
+  if (b.t) return h('div', { class: 'scroll-x' }, h('table', { class: 'grid' }, b.t.map((row, i) => h('tr', {}, row.map(c => h(i ? 'td' : 'th', {}, c))))));
+  if (b.neck) { const [root, shape, from, to, title] = b.neck; return h('div', {}, h('b', {}, title), fretboard(root, shape, from, to)); }
+  if (b.chords) return h('div', { class: 'row' }, b.chords.map(c => h('button', { class: 'chip', onclick: () => showChord(c) }, c)));
+  return h('div', { class: 'shapes' }, b.shapes.map(([label, frets]) => h('button', { class: 'card', onclick: () => strum(frets) }, chordSvg(frets), h('span', { class: 'mute' }, label))));
+}
+
+// Metrônomo do exercício, com o BPM sugerido para a etapa.
+function studyMetro(start) {
+  let bpm = start, running = false;
+  const value = h('b', {}, `${bpm} BPM`);
+  const button = h('button', { class: 'primary', onclick: () => {
+    const wasRunning = running;
+    TABS.estudo.stopMetro();
+    if (wasRunning) return;
+    running = true; button.textContent = '⏹ Parar';
+    TABS.estudo.stop = () => { running = false; button.textContent = '⏱ Metrônomo'; };
+    wakeAudio(); Metro.start(() => bpm, () => 4);
+  } }, '⏱ Metrônomo');
+  const change = d => { bpm = Math.min(220, Math.max(40, bpm + d)); value.textContent = `${bpm} BPM`; };
+  return h('div', { class: 'row' }, button, h('button', { onclick: () => change(-5) }, '−5'), value, h('button', { onclick: () => change(5) }, '+5'));
+}
+
+// "Onde está esta nota?" para o teste da etapa 1.
+function noteQuiz() {
+  const names = ['6ª (E grave)', '5ª (A)', '4ª (D)', '3ª (G)', '2ª (B)', '1ª (E aguda)'];
+  let string = 0, note = 'C';
+  const question = h('p'), answer = h('p', { class: 'mute' });
+  const next = () => {
+    string = Math.floor(Math.random() * 6);
+    note = NOTES[Math.floor(Math.random() * 12)];
+    question.replaceChildren('Toque ', h('b', {}, note), ' na corda ', h('b', {}, names[string]), '.');
+    answer.textContent = '';
+  };
+  next();
+  return h('div', { class: 'card' }, h('b', {}, 'Treino: ache a nota'), question,
+    h('div', { class: 'row' },
+      h('button', { onclick: () => { const f = (pitch(note) - OPEN_STRINGS[string] % 12 + 12) % 12; answer.textContent = `Casa ${f} (e casa ${f + 12}).`; } }, 'Ver resposta'),
+      h('button', { class: 'primary', onclick: next }, 'Outra nota')),
+    answer);
+}
+
 TABS.estudo = {
   fret: { root: 'A', shape: 'Pentatônica menor' },
+  open: new Set(), // etapas e lições abertas, para continuar de onde parou
+  stop: null,
+  stopMetro() { if (this.stop) { Metro.stop(); this.stop(); this.stop = null; } },
+  leave() { this.stopMetro(); },
   async render(el) {
+    this.stopMetro();
     const done = new Set((await DB.all('estudo')).map(x => x.id));
-    const fretBox = h('div', { class: 'card' });
+    const fretBox = h('div');
     const drawFret = () => {
       const { root, shape } = this.fret;
       const sel = (key, opts) => {
@@ -130,31 +279,61 @@ TABS.estudo = {
         s.value = this.fret[key];
         return s;
       };
-      fretBox.replaceChildren(
-        h('div', { class: 'row' }, h('b', {}, 'Braço interativo'), sel('root', NOTES), sel('shape', Object.keys(SHAPES))),
-        ...fretboard(root, shape));
+      fretBox.replaceChildren(h('div', { class: 'row' }, sel('root', NOTES), sel('shape', Object.keys(SHAPES))), ...fretboard(root, shape));
     };
     drawFret();
 
-    const progress = h('p', { class: 'mute' });
-    const count = () => (progress.textContent = `${LESSONS.filter(l => done.has(l[1])).length} de ${LESSONS.length} lições concluídas`);
-    count();
-
-    let module = '';
-    const list = LESSONS.map(([mod, title, blocks]) => {
-      const head = mod !== module ? h('h3', {}, (module = mod)) : null;
-      const sum = h('summary', {}, (done.has(title) ? '✅ ' : '') + title);
-      const body = blocks.map(b => typeof b === 'string' ? h('p', {}, b)
-        : b.p ? h('pre', {}, b.p)
-        : h('div', { class: 'scroll-x' }, h('table', {}, b.t.map((row, i) => h('tr', {}, row.map(c => h(i ? 'td' : 'th', {}, c)))))));
-      const check = h('input', { type: 'checkbox', checked: done.has(title), onchange: async () => {
-        if (check.checked) { done.add(title); await DB.put('estudo', { id: title }); }
-        else { done.delete(title); await DB.del('estudo', title); }
-        sum.textContent = (done.has(title) ? '✅ ' : '') + title;
-        count();
-      } });
-      return [head, h('details', { class: 'card' }, sum, body, h('label', { class: 'row' }, check, 'Já estudei'))];
+    const updaters = [];
+    const refresh = () => updaters.forEach(f => f());
+    const total = h('p', { class: 'mute' });
+    const bar = h('progress', { max: LESSONS.length + STAGES.length });
+    updaters.push(() => {
+      const n = LESSONS.filter(l => done.has(l.id)).length, t = STAGES.filter(s => done.has(s.id + '-teste')).length;
+      total.textContent = `${n} de ${LESSONS.length} lições · ${t} de ${STAGES.length} testes`;
+      bar.value = n + t;
     });
-    el.replaceChildren(h('h2', {}, 'Estudo'), progress, fretBox, ...list.flat().filter(Boolean));
+    const check = (id, label) => {
+      const box = h('input', { type: 'checkbox', checked: done.has(id), onchange: async () => {
+        if (box.checked) { done.add(id); await DB.put('estudo', { id }); } else { done.delete(id); await DB.del('estudo', id); }
+        refresh();
+      } });
+      return h('label', { class: 'row check' }, box, label);
+    };
+    // o conteúdo só é montado quando a seção abre
+    const section = (key, cls, summary, build) => {
+      const body = h('div');
+      const d = h('details', { class: cls }, summary, body);
+      const fill = () => { if (!body.childElementCount) body.append(...build()); };
+      d.ontoggle = () => { if (d.open) { this.open.add(key); fill(); } else this.open.delete(key); };
+      if (this.open.has(key)) { d.open = true; fill(); }
+      return d;
+    };
+
+    const stages = STAGES.map((st, n) => {
+      const summary = h('summary');
+      updaters.push(() => {
+        const got = st.lessons.filter((_, i) => done.has(`${st.id}-${i}`)).length;
+        summary.textContent = `${done.has(st.id + '-teste') ? '✅ ' : ''}Etapa ${n + 1} · ${st.title} (${got}/${st.lessons.length})`;
+      });
+      return section(st.id, 'card stage', summary, () => [
+        ...st.lessons.map((l, i) => {
+          const id = `${st.id}-${i}`, title = h('summary');
+          updaters.push(() => (title.textContent = (done.has(id) ? '✅ ' : '') + l.title));
+          const node = section(id, 'lesson', title, () => [...l.blocks.map(studyBlock), studyMetro(st.bpm), check(id, 'Já domino')]);
+          title.textContent = (done.has(id) ? '✅ ' : '') + l.title;
+          return node;
+        }),
+        n === 0 ? noteQuiz() : null,
+        h('div', { class: 'test' }, h('b', {}, 'Teste para avançar'), h('p', {}, st.test), check(st.id + '-teste', 'Passei no teste')),
+      ].filter(Boolean));
+    });
+    refresh();
+    el.replaceChildren(h('h2', {}, 'Estudo: intermediário ao avançado'),
+      h('div', { class: 'card' },
+        h('p', {}, 'Antes de começar: pestana sem abafar, 1º desenho da pentatônica e a fórmula da escala maior.'),
+        h('p', {}, 'Rotina de 45 minutos: 10 de velocidade, 10 de escala, 10 de acorde e 15 de improviso numa música do repertório. Suba 5 BPM só quando sair limpo 3 vezes seguidas.'),
+        bar, total),
+      section('braco', 'card', h('summary', {}, '🎸 Braço interativo (consulta)'), () => [fretBox]),
+      ...stages);
   },
 };

@@ -123,3 +123,23 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .neck .cell span{display:inline-flex;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#1b1305;font-weight:700;align-items:center;justify-content:center;position:relative}
 .neck .cell small{position:absolute;left:0;top:2px;color:var(--mute);font-size:11px}
 #tab-dicionario .card.row button{flex:1;min-width:130px;padding-left:6px;padding-right:6px;font-size:15px}
+.subtabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:12px}
+.subtabs button{padding:8px 0;font-size:11px;min-width:0}
+.tabbox{margin:12px 0}
+.tab{display:flex;flex-wrap:wrap;row-gap:10px;background:#0c0c0e;border-radius:8px;padding:8px;margin:6px 0;font:13px ui-monospace,Menlo,Consolas,monospace}
+.tab .col{display:flex;flex-direction:column;min-width:24px;border-radius:4px}
+.tab .col span{height:17px;display:flex;align-items:center;justify-content:center;background:linear-gradient(#4a4740,#4a4740) center/100% 1px no-repeat;white-space:nowrap}
+.tab .col b{background:#0c0c0e;padding:0 1px;font-weight:600}
+.tab .col small{font-size:9px;color:var(--mute);text-align:center}
+.tab .col.on{background:var(--acc);color:#1b1305}.tab .col.on b{background:var(--acc)}
+.tab .labels{min-width:14px;color:var(--mute)}
+.tab .bar{min-width:6px}
+.symbol{float:right;color:var(--mute);font-weight:400;font-family:ui-monospace,monospace}
+.dot.target{background:var(--ok);color:#06210f;box-shadow:0 0 0 2px var(--text)}.dot.dim{opacity:.4}
+.chip.on{background:var(--acc);color:#1b1305}
+.chart{width:100%;max-width:420px;display:block;margin:8px auto}
+.card>.row{margin-bottom:8px}
+.player-aula iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:8px;background:#000;margin:8px 0}
+.aula-row{display:flex;gap:8px;align-items:center;margin-top:6px}
+.aula{flex:1;text-align:left}
+a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);border-radius:10px;color:var(--text);text-decoration:none}

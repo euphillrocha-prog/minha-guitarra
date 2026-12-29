@@ -235,6 +235,12 @@ button.save{width:100%;margin-top:8px}
 .chromatic button{background:none;border:0;border-bottom:4px solid transparent;border-radius:0;padding:8px 0;color:#777;font-size:14px;min-width:0}
 .chromatic button.on{color:var(--text);border-bottom-color:#f07427;font-weight:700}
 .hint{min-height:24px;margin:8px 0}
+/* listas de cifras e músicas */
+.list-row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.list-row .name{flex:1;min-width:0;text-align:left;background:none;border:0;border-radius:0;padding:14px 4px;font-weight:600}
+.list-row .edit{background:none;border:0;padding:12px;color:var(--mute);line-height:0}
+.list-row .edit svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.list-row.playing .name{color:#f07427}
 </style>
 </head>
 <body>
@@ -402,7 +408,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const byName = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
 
 // Janela de formulário: fields = [{k, label, type, value, options}]
-function formDialog(title, fields) {
+// linha de lista: o nome é o botão principal; ao lado, só o lápis de editar
+function listRow(name, open, edit, attrs = {}) {
+  const pencil = h('button', { class: 'edit', title: 'Editar', 'aria-label': `Editar ${name}`, onclick: edit });
+  pencil.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19 4 20zM14 6.5 17.5 10"/></svg>';
+  return h('div', { class: 'list-row', ...attrs }, h('button', { class: 'name', onclick: open }, name), pencil);
+}
+
+function formDialog(title, fields, removeAsk) {
   return new Promise(resolve => {
     const inputs = {};
     const rows = fields.map(f => {
@@ -418,17 +431,18 @@ function formDialog(title, fields) {
       inputs[f.k] = i;
       return h('label', { class: 'field' }, f.label, i);
     });
-    let ok = false;
+    let ok = false, removed = false;
     const d = h('dialog');
     const form = h('form', { onsubmit: e => { e.preventDefault(); ok = true; d.close(); } },
       h('h2', {}, title), rows,
       h('div', { class: 'row' },
         h('button', { class: 'primary' }, 'Salvar'),
-        h('button', { type: 'button', onclick: () => d.close() }, 'Cancelar')));
+        h('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'),
+        removeAsk ? h('button', { type: 'button', class: 'danger', style: 'margin-left:auto', onclick: () => { if (confirm(removeAsk)) { removed = true; d.close(); } } }, 'Apagar') : null));
     d.append(form);
     d.onclose = () => {
       d.remove();
-      resolve(ok ? Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])) : null);
+      resolve(removed ? { apagar: true } : ok ? Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])) : null);
     };
     document.body.append(d);
     d.showModal();
@@ -1938,7 +1952,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'embutido'; // o worker já vai dentro 
 const chordsOf = text => parseSheet(text || '').flatMap(b => (b.chords || []).filter(c => c.chord).map(c => bare(c.text)));
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 
-async function editCifra(c) {
+async function editCifra(c, removeAsk) {
   const songs = (await DB.all('musicas')).sort(byName);
   const v = await formDialog(c.id ? 'Editar cifra' : 'Nova cifra', [
     { k: 'nome', label: 'Nome da música', value: c.nome, required: true },
@@ -1948,8 +1962,9 @@ async function editCifra(c) {
     { k: 'bpm', label: 'BPM', type: 'number', value: c.bpm || 80, min: 20 },
     { k: 'compassos', label: 'Quantos compassos (só para rolar sem música)', type: 'number', value: c.compassos || 64, min: 1 },
     { k: 'tempos', label: 'Compasso', type: 'select', value: c.tempos || '4', options: [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']] },
-  ]);
+  ], removeAsk);
   if (!v) return null;
+  if (v.apagar) { await DB.del('cifras', c.id); return v; }
   // ao mudar a letra ou a música, as marcações de tempo antigas deixam de valer
   const same = v.texto === (c.texto ?? '').trim() && v.musicaId === (c.musicaId ?? '');
   const next = { ...c, ...v, id: c.id || uid(), marcas: same ? c.marcas : [], bpmMusica: v.musicaId === (c.musicaId ?? '') ? c.bpmMusica : 0 };
@@ -1975,13 +1990,7 @@ TABS.cifras = {
     } });
     const list = h('div');
     const draw = q => list.replaceChildren(...items.filter(c => c.nome.toLowerCase().includes(q.toLowerCase())).map(c =>
-      h('div', { class: 'card item' },
-        h('div', { class: 'grow' }, h('b', {}, c.nome), h('div', { class: 'mute' }, [c.tom && 'Tom ' + c.tom, c.bpm && c.bpm + ' BPM', c.musicaId && '🎵 com música'].filter(Boolean).join(' · '))),
-        h('button', { class: 'primary', onclick: () => openViewer(c) }, 'Abrir'),
-        h('button', { onclick: async () => { if (await editCifra(c)) this.render(el); } }, 'Editar'),
-        h('button', { class: 'danger', onclick: async () => {
-          if (confirm(`Apagar "${c.nome}"?`)) { await DB.del('cifras', c.id); this.render(el); }
-        } }, 'Apagar'))));
+      listRow(c.nome, () => openViewer(c), async () => { if (await editCifra(c, `Apagar "${c.nome}"?`)) this.render(el); })));
     draw('');
     el.replaceChildren(h('h2', {}, 'Cifras e partituras'),
       h('div', { class: 'row card' },
@@ -3198,19 +3207,12 @@ TABS.repertorio = {
     const list = h('div');
     const draw = q => {
       list.replaceChildren(...items.filter(s => (s.nome + ' ' + (s.artista || '')).toLowerCase().includes(q.toLowerCase())).map(s =>
-        h('div', { class: 'card item', 'data-song': s.id },
-          h('button', { class: 'primary', onclick: () => Player.play(s) }, '▶'),
-          h('div', { class: 'grow' }, h('b', {}, s.nome),
-            h('div', { class: 'mute' }, [s.artista, s.tom && 'Tom ' + s.tom, s.bpm && s.bpm + ' BPM', (s.file.size / 1048576).toFixed(1) + ' MB'].filter(Boolean).join(' · '))),
-          h('button', { onclick: async () => {
-            const v = await formDialog('Editar música', songFields(s));
-            if (v) { await DB.put('musicas', { ...s, ...v }); this.render(el); }
-          } }, 'Editar'),
-          h('button', { class: 'danger', onclick: async () => {
-            if (!confirm(`Apagar "${s.nome}"?`)) return;
-            if (Player.id === s.id) Player.stop();
-            await DB.del('musicas', s.id); this.render(el);
-          } }, 'Apagar'))));
+        listRow(s.nome, () => Player.play(s), async () => {
+          const v = await formDialog('Editar música', songFields(s), `Apagar "${s.nome}"?`);
+          if (!v) return;
+          if (v.apagar) { if (Player.id === s.id) Player.stop(); await DB.del('musicas', s.id); } else await DB.put('musicas', { ...s, ...v });
+          this.render(el);
+        }, { 'data-song': s.id })));
       Player.mark();
     };
     el.replaceChildren(h('h2', {}, 'Repertório'),

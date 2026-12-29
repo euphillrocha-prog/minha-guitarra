@@ -78,19 +78,12 @@ TABS.repertorio = {
     const list = h('div');
     const draw = q => {
       list.replaceChildren(...items.filter(s => (s.nome + ' ' + (s.artista || '')).toLowerCase().includes(q.toLowerCase())).map(s =>
-        h('div', { class: 'card item', 'data-song': s.id },
-          h('button', { class: 'primary', onclick: () => Player.play(s) }, '▶'),
-          h('div', { class: 'grow' }, h('b', {}, s.nome),
-            h('div', { class: 'mute' }, [s.artista, s.tom && 'Tom ' + s.tom, s.bpm && s.bpm + ' BPM', (s.file.size / 1048576).toFixed(1) + ' MB'].filter(Boolean).join(' · '))),
-          h('button', { onclick: async () => {
-            const v = await formDialog('Editar música', songFields(s));
-            if (v) { await DB.put('musicas', { ...s, ...v }); this.render(el); }
-          } }, 'Editar'),
-          h('button', { class: 'danger', onclick: async () => {
-            if (!confirm(`Apagar "${s.nome}"?`)) return;
-            if (Player.id === s.id) Player.stop();
-            await DB.del('musicas', s.id); this.render(el);
-          } }, 'Apagar'))));
+        listRow(s.nome, () => Player.play(s), async () => {
+          const v = await formDialog('Editar música', songFields(s), `Apagar "${s.nome}"?`);
+          if (!v) return;
+          if (v.apagar) { if (Player.id === s.id) Player.stop(); await DB.del('musicas', s.id); } else await DB.put('musicas', { ...s, ...v });
+          this.render(el);
+        }, { 'data-song': s.id })));
       Player.mark();
     };
     el.replaceChildren(h('h2', {}, 'Repertório'),

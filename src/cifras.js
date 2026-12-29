@@ -4,7 +4,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'embutido'; // o worker já vai dentro 
 const chordsOf = text => parseSheet(text || '').flatMap(b => (b.chords || []).filter(c => c.chord).map(c => bare(c.text)));
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 
-async function editCifra(c) {
+async function editCifra(c, removeAsk) {
   const songs = (await DB.all('musicas')).sort(byName);
   const v = await formDialog(c.id ? 'Editar cifra' : 'Nova cifra', [
     { k: 'nome', label: 'Nome da música', value: c.nome, required: true },
@@ -14,8 +14,9 @@ async function editCifra(c) {
     { k: 'bpm', label: 'BPM', type: 'number', value: c.bpm || 80, min: 20 },
     { k: 'compassos', label: 'Quantos compassos (só para rolar sem música)', type: 'number', value: c.compassos || 64, min: 1 },
     { k: 'tempos', label: 'Compasso', type: 'select', value: c.tempos || '4', options: [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']] },
-  ]);
+  ], removeAsk);
   if (!v) return null;
+  if (v.apagar) { await DB.del('cifras', c.id); return v; }
   // ao mudar a letra ou a música, as marcações de tempo antigas deixam de valer
   const same = v.texto === (c.texto ?? '').trim() && v.musicaId === (c.musicaId ?? '');
   const next = { ...c, ...v, id: c.id || uid(), marcas: same ? c.marcas : [], bpmMusica: v.musicaId === (c.musicaId ?? '') ? c.bpmMusica : 0 };
@@ -41,13 +42,7 @@ TABS.cifras = {
     } });
     const list = h('div');
     const draw = q => list.replaceChildren(...items.filter(c => c.nome.toLowerCase().includes(q.toLowerCase())).map(c =>
-      h('div', { class: 'card item' },
-        h('div', { class: 'grow' }, h('b', {}, c.nome), h('div', { class: 'mute' }, [c.tom && 'Tom ' + c.tom, c.bpm && c.bpm + ' BPM', c.musicaId && '🎵 com música'].filter(Boolean).join(' · '))),
-        h('button', { class: 'primary', onclick: () => openViewer(c) }, 'Abrir'),
-        h('button', { onclick: async () => { if (await editCifra(c)) this.render(el); } }, 'Editar'),
-        h('button', { class: 'danger', onclick: async () => {
-          if (confirm(`Apagar "${c.nome}"?`)) { await DB.del('cifras', c.id); this.render(el); }
-        } }, 'Apagar'))));
+      listRow(c.nome, () => openViewer(c), async () => { if (await editCifra(c, `Apagar "${c.nome}"?`)) this.render(el); })));
     draw('');
     el.replaceChildren(h('h2', {}, 'Cifras e partituras'),
       h('div', { class: 'row card' },

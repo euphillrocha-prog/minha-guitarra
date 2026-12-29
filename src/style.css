@@ -223,3 +223,9 @@ button.save{width:100%;margin-top:8px}
 .chromatic button{background:none;border:0;border-bottom:4px solid transparent;border-radius:0;padding:8px 0;color:#777;font-size:14px;min-width:0}
 .chromatic button.on{color:var(--text);border-bottom-color:#f07427;font-weight:700}
 .hint{min-height:24px;margin:8px 0}
+/* listas de cifras e músicas */
+.list-row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.list-row .name{flex:1;min-width:0;text-align:left;background:none;border:0;border-radius:0;padding:14px 4px;font-weight:600}
+.list-row .edit{background:none;border:0;padding:12px;color:var(--mute);line-height:0}
+.list-row .edit svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.list-row.playing .name{color:#f07427}

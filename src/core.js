@@ -89,7 +89,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const byName = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
 
 // Janela de formulário: fields = [{k, label, type, value, options}]
-function formDialog(title, fields) {
+// linha de lista: o nome é o botão principal; ao lado, só o lápis de editar
+function listRow(name, open, edit, attrs = {}) {
+  const pencil = h('button', { class: 'edit', title: 'Editar', 'aria-label': `Editar ${name}`, onclick: edit });
+  pencil.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19 4 20zM14 6.5 17.5 10"/></svg>';
+  return h('div', { class: 'list-row', ...attrs }, h('button', { class: 'name', onclick: open }, name), pencil);
+}
+
+function formDialog(title, fields, removeAsk) {
   return new Promise(resolve => {
     const inputs = {};
     const rows = fields.map(f => {
@@ -105,17 +112,18 @@ function formDialog(title, fields) {
       inputs[f.k] = i;
       return h('label', { class: 'field' }, f.label, i);
     });
-    let ok = false;
+    let ok = false, removed = false;
     const d = h('dialog');
     const form = h('form', { onsubmit: e => { e.preventDefault(); ok = true; d.close(); } },
       h('h2', {}, title), rows,
       h('div', { class: 'row' },
         h('button', { class: 'primary' }, 'Salvar'),
-        h('button', { type: 'button', onclick: () => d.close() }, 'Cancelar')));
+        h('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'),
+        removeAsk ? h('button', { type: 'button', class: 'danger', style: 'margin-left:auto', onclick: () => { if (confirm(removeAsk)) { removed = true; d.close(); } } }, 'Apagar') : null));
     d.append(form);
     d.onclose = () => {
       d.remove();
-      resolve(ok ? Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])) : null);
+      resolve(removed ? { apagar: true } : ok ? Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])) : null);
     };
     document.body.append(d);
     d.showModal();

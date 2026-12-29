@@ -125,7 +125,7 @@ function formDialog(title, fields) {
 // ---------- Abas ----------
 const TABS = {};
 function show(name) {
-  if (!TABS[name]) name = 'estudo';
+  if (!TABS[name]) name = backFromGoogle ? 'estudo' : 'repertorio'; // volta do login do Google vai para as aulas
   document.querySelectorAll('main section').forEach(s => (s.hidden = s.id !== 'tab-' + name));
   $('#mais').hidden = true;
   const inMore = !!$(`#mais [data-tab="${name}"]`);

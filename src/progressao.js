@@ -87,7 +87,7 @@ function openProgression(name, frets) {
         const shape = g === degree ? frets : (allShapes(x.name)[0] || chordShapes(x.name)[0]);
         return { ...x, shape, current: g === degree };
       });
-      const cards = chords.map(x => h('button', { class: 'shape' + (x.current ? ' current' : ''), onclick: () => x.shape && strum(x.shape) },
+      const cards = chords.map(x => h('div', { class: 'shape' + (x.current ? ' current' : '') },
         h('small', {}, x.roman), h('b', {}, x.current ? name : x.name), x.shape ? chordSvg(x.shape) : null));
       const play = () => {
         stop();

@@ -156,7 +156,6 @@ function showChord(name) {
       h('span', { class: 'mute' }, `${i + 1} de ${shapes.length}`),
       h('button', { onclick: () => { i = (i + 1) % shapes.length; draw(); } }, '›')),
     h('div', { class: 'row', style: 'justify-content:center' },
-      h('button', { class: 'primary', onclick: () => strum(shapes[i]) }, '🔊 Ouvir'),
       h('button', { onclick: () => d.close() }, 'Fechar')));
   draw();
   d.onclose = () => d.remove();

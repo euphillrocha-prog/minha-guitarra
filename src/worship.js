@@ -142,7 +142,6 @@ function openShape(name, frets, onSaved) {
   const label = h('input', { value: name, maxLength: 40 });
   d.append(h('h2', {}, name), chordSvg(frets),
     h('button', { class: 'go', style: 'width:100%;margin-bottom:8px', onclick: () => { d.close(); openProgression(name, frets); } }, '🎼 Criar progressão'),
-    h('div', { class: 'row', style: 'justify-content:center' }, h('button', { class: 'primary', onclick: () => strum(frets) }, '🔊 Ouvir acorde')),
     tabBlock({ tab: pickingTab(frets), bpm: 72, div: 2, title: 'Dedilhado' }),
     h('div', { class: 'row' }, label, h('button', { onclick: async () => {
       await DB.put('estudo', { id: 'acorde:' + uid(), nome: label.value.trim() || name, frets });

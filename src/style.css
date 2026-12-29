@@ -201,3 +201,5 @@ button.save{width:100%;margin-top:8px}
 .sequence .shape b{font-size:14px}
 .sequence .shape.current{border-color:#f07427}
 .sequence .shape.playing{background:#f0742733}
+#update{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + 10px);z-index:45;padding:12px}
+.sequence .shape{border-radius:10px}

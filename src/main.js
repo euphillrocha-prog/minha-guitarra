@@ -10,4 +10,12 @@ navigator.storage?.persist?.(); // pede ao navegador para não apagar os dados s
 GOOGLE.share();
 if (location.protocol.startsWith('http')) Guitar.load();
 show(location.hash.slice(1));
-if (location.protocol.startsWith('http')) navigator.serviceWorker?.register('sw.js');
+if (location.protocol.startsWith('http') && navigator.serviceWorker) {
+  const hadVersion = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg =>
+    // no iPhone o app volta do fundo sem recarregar: confere de novo ao voltar
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }));
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadVersion && !$('#update')) document.body.append(h('button', { id: 'update', class: 'go', onclick: () => location.reload() }, '🔄 Versão nova. Tocar para atualizar'));
+  });
+}

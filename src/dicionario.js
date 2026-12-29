@@ -151,7 +151,7 @@ TABS.dicionario = {
       }
       if (others.length) out.unshift(h('div', { class: 'suggest' }, others.map(n => h('button', { onclick: () => open(n) }, n))));
       if (shapes.length) {
-        out.push(h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'shape', title: 'Ouvir e ver o dedilhado', onclick: () => { strum(frets); openShape(name, frets); } },
+        out.push(h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'shape', title: 'Ver o dedilhado', onclick: () => openShape(name, frets) },
           h('b', {}, name), chordSvg(frets)))));
       }
       if (!out.length) out.push(h('p', { class: 'mute' }, `Não reconheci "${name}". Use a cifra, como C, F#m ou A7M.`));
@@ -186,9 +186,9 @@ TABS.dicionario = {
           h('button', { onclick: () => { this.frets = [...EMPTY_NECK]; this.start = 1; paint(); } }, 'Limpar'),
           h('button', { class: 'go', onclick: () => {
             if (!sounding.length || !names[0]) return toast('Marque no braço as notas do acorde.');
-            strum(this.frets); open(names[0]); search.scrollIntoView({ behavior: 'smooth' });
+            open(names[0]); search.scrollIntoView({ behavior: 'smooth' });
           } }, 'Buscar acorde')),
-        h('button', { class: 'ghost save', onclick: () => (touched ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Marque o acorde primeiro.')) }, '💾 Ouvir e salvar este desenho'));
+        h('button', { class: 'ghost save', onclick: () => (touched ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Marque o acorde primeiro.')) }, '💾 Salvar este desenho'));
     };
     const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false,
       oninput: () => { this.query = input.value; show(); },

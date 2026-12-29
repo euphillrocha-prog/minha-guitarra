@@ -55,7 +55,7 @@ function keysFor(name) {
   return exact.length ? { keys: exact, loose: false } : { keys: find(c.tones.filter(t => [0, 7, 10, 11].includes(t) || t === (c.tones.includes(4) ? 4 : 3))), loose: true };
 }
 
-function openProgression(name, frets) {
+function openProgression(name, frets, open = OPEN_STRINGS) {
   const d = h('dialog', { class: 'progression-dialog' });
   let timers = [];
   const stop = () => { timers.forEach(clearTimeout); timers = []; };
@@ -84,7 +84,7 @@ function openProgression(name, frets) {
     const sequence = degrees => {
       const chords = degrees.map(g => {
         const x = degreeChord(field, tonic, g, seventh);
-        const shape = g === degree ? frets : (allShapes(x.name)[0] || chordShapes(x.name)[0]);
+        const shape = g === degree ? frets : allShapes(x.name, open)[0];
         return { ...x, shape, current: g === degree };
       });
       const cards = chords.map(x => h('div', { class: 'shape' + (x.current ? ' current' : '') },
@@ -93,7 +93,7 @@ function openProgression(name, frets) {
         stop();
         chords.forEach((x, i) => timers.push(setTimeout(() => {
           cards.forEach((el, j) => el.classList.toggle('playing', i === j));
-          if (x.shape) strum(x.shape);
+          if (x.shape) strum(x.shape, open);
         }, i * 1500)));
         timers.push(setTimeout(() => cards.forEach(el => el.classList.remove('playing')), chords.length * 1500));
       };

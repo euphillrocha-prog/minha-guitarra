@@ -232,3 +232,6 @@ button.save{width:100%;margin-top:8px}
 /* sem zoom: nem pinça, nem toque duplo, nem ao tocar num campo (o iPhone aproxima se a letra for menor que 16px) */
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{font-size:16px}
+.field.tuning{margin-bottom:6px}
+.sequence-strings{font-size:14px;color:var(--mute);margin:4px 0 8px}
+.sequence-strings b{color:#f07427;white-space:pre;font-size:16px}

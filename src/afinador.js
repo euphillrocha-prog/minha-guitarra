@@ -8,9 +8,15 @@ const TUNINGS = {
   'Open G': [38, 43, 50, 55, 59, 62],
   'Open D': [38, 45, 50, 54, 57, 62],
   'DADGAD': [38, 45, 50, 55, 57, 62],
+  'Drop C#': [37, 44, 49, 54, 58, 63],
+  'Open E': [40, 47, 52, 56, 59, 64],
+  'Open C': [36, 43, 48, 55, 60, 64],
 };
 const freqOf = midi => 440 * 2 ** ((midi - 69) / 12);
 const nameOf = midi => NOTES[((midi % 12) + 12) % 12];
+const STANDARD = Object.keys(TUNINGS)[0];
+// letras das cordas, da 6ª para a 1ª (meio tom abaixo se escreve com bemol)
+const stringNames = tuning => TUNINGS[tuning].map(m => (tuning.includes('(Eb)') ? FLATS[m % 12] : nameOf(m)));
 
 // Detecção de altura (método YIN). Devolve a frequência em Hz ou 0 se não houver nota clara.
 function detectPitch(buf, rate) {

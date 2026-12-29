@@ -129,9 +129,9 @@ function chordSvg(frets) {
   return svg;
 }
 
-function strum(frets) {
+function strum(frets, open = OPEN_STRINGS) {
   wakeAudio();
-  frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null).forEach((midi, i) => {
+  frets.map((f, i) => (f < 0 ? null : open[i] + f)).filter(n => n !== null).forEach((midi, i) => {
     const t = audioCtx.currentTime + i * 0.035;
     if (Guitar.ready) return Guitar.play(midi, t, 2.2, { vol: 0.55 });
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();

@@ -244,6 +244,9 @@ button.save{width:100%;margin-top:8px}
 /* sem zoom: nem pinça, nem toque duplo, nem ao tocar num campo (o iPhone aproxima se a letra for menor que 16px) */
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{font-size:16px}
+.field.tuning{margin-bottom:6px}
+.sequence-strings{font-size:14px;color:var(--mute);margin:4px 0 8px}
+.sequence-strings b{color:#f07427;white-space:pre;font-size:16px}
 </style>
 </head>
 <body>
@@ -851,9 +854,9 @@ function chordSvg(frets) {
   return svg;
 }
 
-function strum(frets) {
+function strum(frets, open = OPEN_STRINGS) {
   wakeAudio();
-  frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null).forEach((midi, i) => {
+  frets.map((f, i) => (f < 0 ? null : open[i] + f)).filter(n => n !== null).forEach((midi, i) => {
     const t = audioCtx.currentTime + i * 0.035;
     if (Guitar.ready) return Guitar.play(midi, t, 2.2, { vol: 0.55 });
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -2465,6 +2468,165 @@ async function openViewer(c) {
 }
 
 'use strict';
+const TUNINGS = {
+  'Padrão (E A D G B E)': [40, 45, 50, 55, 59, 64],
+  'Meio tom abaixo (Eb)': [39, 44, 49, 54, 58, 63],
+  'Um tom abaixo (D)': [38, 43, 48, 53, 57, 62],
+  'Drop D': [38, 45, 50, 55, 59, 64],
+  'Drop C': [36, 43, 48, 53, 57, 62],
+  'Open G': [38, 43, 50, 55, 59, 62],
+  'Open D': [38, 45, 50, 54, 57, 62],
+  'DADGAD': [38, 45, 50, 55, 57, 62],
+  'Drop C#': [37, 44, 49, 54, 58, 63],
+  'Open E': [40, 47, 52, 56, 59, 64],
+  'Open C': [36, 43, 48, 55, 60, 64],
+};
+const freqOf = midi => 440 * 2 ** ((midi - 69) / 12);
+const nameOf = midi => NOTES[((midi % 12) + 12) % 12];
+const STANDARD = Object.keys(TUNINGS)[0];
+// letras das cordas, da 6ª para a 1ª (meio tom abaixo se escreve com bemol)
+const stringNames = tuning => TUNINGS[tuning].map(m => (tuning.includes('(Eb)') ? FLATS[m % 12] : nameOf(m)));
+
+// Detecção de altura (método YIN). Devolve a frequência em Hz ou 0 se não houver nota clara.
+function detectPitch(buf, rate) {
+  let rms = 0;
+  for (const v of buf) rms += v * v;
+  if (Math.sqrt(rms / buf.length) < 0.008) return 0;
+  const min = Math.floor(rate / 1200), max = Math.ceil(rate / 55), size = buf.length - max;
+  const d = new Float32Array(max + 1);
+  let sum = 0;
+  d[0] = 1;
+  for (let tau = 1; tau <= max; tau++) {
+    let s = 0;
+    for (let i = 0; i < size; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+    sum += s;
+    d[tau] = sum ? s * tau / sum : 1;
+  }
+  for (let tau = min; tau < max; tau++) {
+    if (d[tau] < 0.15) {
+      while (tau + 1 < max && d[tau + 1] < d[tau]) tau++;
+      const a = d[tau - 1], b = d[tau], c = d[tau + 1];
+      const shift = (a - c) / (2 * (a - 2 * b + c)) || 0;
+      return rate / (tau + shift);
+    }
+  }
+  return 0;
+}
+
+TABS.afinador = {
+  tuning: Object.keys(TUNINGS)[0],
+  target: null, // corda escolhida; null = automático
+  stream: null,
+  run: 0,
+  render(el) {
+    this.leave();
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = (tag, attrs, ...kids) => {
+      const e = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      e.append(...kids);
+      return e;
+    };
+    // mostrador: -50 a +50 cents viram -42 a +42 graus em volta do pino (180, 330)
+    const tick = (angle, from = 250, to = 290) => svg('line', { x1: 180, y1: 330 - from, x2: 180, y2: 330 - to, transform: `rotate(${angle} 180 330)`, class: 'tick' });
+    const needle = svg('g', { class: 'needle' }, svg('polygon', { points: '177,330 183,330 180.6,40 179.4,40' }), svg('circle', { cx: 180, cy: 330, r: 7 }));
+    const dial = svg('svg', { viewBox: '-16 0 392 380', class: 'dial' },
+      tick(-42), tick(-24), tick(-4.5), tick(4.5), tick(24), tick(42),
+      svg('text', { x: -4, y: 140 }, '♭'), svg('text', { x: 364, y: 140 }, '♯'),
+      svg('circle', { cx: 180, cy: 330, r: 36, class: 'hub' }), needle);
+    const letter = h('span', {}, '—'), octave = h('sub');
+    const note = h('div', { class: 'note' }, letter, octave);
+    const hz = h('div', { class: 'hz' }, ' ');
+    const hint = h('p', { class: 'hint' }, 'Toque no microfone e depois numa corda.');
+    const level = h('i');
+    const notes = h('div', { class: 'chromatic' }, [9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8].map(n =>
+      h('button', { 'data-n': n, 'aria-label': `Ouvir ${NOTES[n]}`, onclick: () => tone(57 + (n + 3) % 12) }, NOTES[n])));
+    const strings = h('div', { class: 'row', style: 'justify-content:center' });
+    const drawStrings = () => strings.replaceChildren(
+      h('button', { class: this.target === null ? 'on' : '', onclick: () => { this.target = null; drawStrings(); } }, 'Auto'),
+      ...TUNINGS[this.tuning].map((m, i) => h('button', { class: this.target === m ? 'on' : '', onclick: () => {
+        this.target = m; drawStrings(); tone(m);
+      } }, `${6 - i}ª ${nameOf(m)}`)));
+    drawStrings();
+    const sel = h('select', { onchange: () => { this.tuning = sel.value; this.target = null; drawStrings(); } },
+      Object.keys(TUNINGS).map(k => h('option', { value: k }, k)));
+    sel.value = this.tuning;
+
+    const show = (midi, goal) => {
+      const cents = (midi - goal) * 100, ok = Math.abs(cents) <= 5;
+      letter.textContent = nameOf(goal);
+      octave.textContent = Math.floor(goal / 12) - 1;
+      needle.style.transform = `rotate(${Math.max(-50, Math.min(50, cents)) * 0.84}deg)`;
+      tuner.classList.toggle('ok', ok);
+      tuner.classList.add('hearing');
+      notes.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n === ((goal % 12) + 12) % 12));
+      hint.textContent = ok ? '✅ Afinada!' : `${cents < 0 ? 'Baixa: aperte a corda' : 'Alta: afrouxe a corda'} (${cents > 0 ? '+' : ''}${Math.round(cents)} cents)`;
+    };
+    const micBtn = h('button', { class: 'mic', 'aria-label': 'Ligar ou desligar o microfone', onclick: async () => {
+      if (this.stream) { this.leave(); tuner.classList.remove('listening', 'hearing', 'ok'); level.style.height = '0'; hint.textContent = 'Microfone desligado.'; return; }
+      const run = ++this.run;
+      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+      const ctx = this.ctx = new AudioContext();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        if (run !== this.run) return stream.getTracks().forEach(t => t.stop());
+        this.stream = stream;
+      } catch {
+        ctx.close(); if (this.ctx === ctx) this.ctx = null;
+        hint.textContent = 'Não consegui usar o microfone. Libere a permissão no navegador. Você ainda pode afinar de ouvido tocando nas notas abaixo.';
+        return;
+      }
+      tuner.classList.add('listening');
+      hint.textContent = 'Toque uma corda por vez.';
+      await ctx.resume();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 4096;
+      ctx.createMediaStreamSource(this.stream).connect(analyser);
+      const buf = new Float32Array(analyser.fftSize), history = [];
+      let silent = 0;
+      this.timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(buf);
+        let power = 0;
+        for (const v of buf) power += v * v;
+        level.style.height = Math.min(100, Math.sqrt(power / buf.length) * 500) + '%';
+        const f = detectPitch(buf, ctx.sampleRate);
+        if (!f) { if (++silent > 12) { history.length = 0; tuner.classList.remove('hearing', 'ok'); } return; }
+        silent = 0;
+        history.push(f); if (history.length > 5) history.shift();
+        const freq = [...history].sort((a, b) => a - b)[history.length >> 1];
+        const midi = 69 + 12 * Math.log2(freq / 440);
+        hz.textContent = freq.toFixed(1).replace('.', ',') + ' Hz';
+        show(midi, this.target ?? Math.round(midi)); // automático: a nota mais próxima
+      }, 80);
+    } }, h('span', {}, '🎤'), h('span', { class: 'level' }, level));
+
+    let toneCtx;
+    const tone = midi => {
+      toneCtx ||= new AudioContext();
+      const t = toneCtx.currentTime, o = toneCtx.createOscillator(), g = toneCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = freqOf(midi);
+      g.gain.setValueAtTime(0.5, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 2.5);
+      o.connect(g).connect(toneCtx.destination);
+      o.start(t); o.stop(t + 2.5);
+    };
+
+    const tuner = h('div', { class: 'card tuner' },
+      h('div', { class: 'top' }, micBtn, sel), note, hz, dial, notes, hint, strings,
+      h('p', { class: 'mute' }, 'Toque numa nota ou corda para ouvir a referência.'));
+    el.replaceChildren(h('h2', {}, 'Afinador'), tuner);
+  },
+  leave() {
+    this.run++;
+    clearInterval(this.timer);
+    this.stream?.getTracks().forEach(t => t.stop());
+    this.stream = null;
+    this.ctx?.close(); this.ctx = null;
+  },
+};
+
+'use strict';
 // ---------- Dicionário de acordes: pelo desenho ou pelo nome ----------
 // sufixo e notas (em semitons a partir da tônica), dos mais comuns aos mais raros
 const QUALITIES = [
@@ -2487,8 +2649,8 @@ function suggestions(text) {
   return ROOTS.filter(b => b.startsWith(bass) && pitch(b) !== parseChord(head).root).map(b => `${head}/${b}`);
 }
 
-function identifyChord(frets) {
-  const sounding = frets.map((f, i) => (f < 0 ? null : OPEN_STRINGS[i] + f)).filter(n => n !== null);
+function identifyChord(frets, open = OPEN_STRINGS) {
+  const sounding = frets.map((f, i) => (f < 0 ? null : open[i] + f)).filter(n => n !== null);
   if (!sounding.length) return [];
   const bass = Math.min(...sounding) % 12;
   const notes = [...new Set(sounding.map(n => n % 12))];
@@ -2523,7 +2685,7 @@ function fingering(frets) {
 }
 
 // Posições de um acorde pelo braço inteiro, da mais grave para a mais aguda.
-function allShapes(name, limit = 25) {
+function allShapes(name, tuning = OPEN_STRINGS, limit = 25) {
   const c = parseChord(name);
   if (!c) return [];
   const want = [...new Set(c.tones.map(t => (c.root + t) % 12))];
@@ -2531,8 +2693,8 @@ function allShapes(name, limit = 25) {
   const fifth = (c.root + 7) % 12;
   const found = [], seen = new Set();
   for (let p = 1; p <= 18; p++) {
-    const options = OPEN_STRINGS.map(open => [-1, 0, p, p + 1, p + 2, p + 3]
-      .filter(f => f < 0 || (allowed.has((open + f) % 12) && (f > 0 || p === 1))));
+    const options = tuning.map(open => [-1, 0, p, p + 1, p + 2, p + 3]
+      .filter(f => f < 0 || (allowed.has((open + f) % 12) && (f > 0 || p <= 3))));
     const here = [], frets = [];
     const walk = i => {
       if (i < 6) { for (const f of options[i]) { frets[i] = f; walk(i + 1); } return; }
@@ -2543,14 +2705,15 @@ function allShapes(name, limit = 25) {
       const played = frets.slice(first, last + 1);
       if (played.includes(-1) || played.length < Math.min(4, want.length + 1)) return; // sem corda muda no meio
       const pressed = played.filter(f => f > 0);
-      if (!pressed.length || Math.min(...pressed) !== p) return;
-      const notes = frets.map((f, s) => (f < 0 ? null : OPEN_STRINGS[s] + f)).filter(n => n !== null);
+      if (pressed.length ? Math.min(...pressed) !== p : p !== 1) return; // só cordas soltas também vale (afinações abertas)
+      if (played.includes(0) && pressed.some(f => f > 4)) return; // corda solta só com a mão perto da pestana
+      const notes = frets.map((f, s) => (f < 0 ? null : tuning[s] + f)).filter(n => n !== null);
       if (Math.min(...notes) % 12 !== c.bass) return;
       if (want.some(n => !(want.length >= 4 && n === fifth) && !notes.some(x => x % 12 === n))) return;
       const hand = fingering(frets);
       if (!hand) return;
       const used = hand.fingers.filter(Boolean).length + (hand.barre ? 1 : 0);
-      here.push({ frets: [...frets], first, score: played.length * 3 - used - (Math.max(...pressed) - p) * 2 });
+      here.push({ frets: [...frets], first, score: played.length * 3 - used - (pressed.length ? Math.max(...pressed) - p : 0) * 2 });
     };
     walk(0);
     // até dois desenhos por casa, com o baixo em cordas diferentes
@@ -2592,6 +2755,7 @@ TABS.dicionario = {
   start: 1,
   query: '',
   name: 'C',
+  tuning: TUNINGS[localStorage.getItem('afinacao')] ? localStorage.getItem('afinacao') : STANDARD,
   render(el) {
     const body = h('div');
     const tab = (mode, label) => h('button', { class: this.mode === mode ? 'on' : '', onclick: () => { this.mode = mode; this.render(el); } }, label);
@@ -2601,10 +2765,16 @@ TABS.dicionario = {
   },
   drawDictionary(body) {
     const results = h('div'), neck = h('div');
+    const open_ = TUNINGS[this.tuning], letters = stringNames(this.tuning);
+    const tuningSelect = h('select', { onchange: () => {
+      this.tuning = tuningSelect.value; localStorage.setItem('afinacao', this.tuning);
+      this.frets = [...EMPTY_NECK]; this.start = 1; this.drawDictionary(body);
+    } }, Object.keys(TUNINGS).map(k => h('option', { value: k }, k)));
+    tuningSelect.value = this.tuning;
     const open = name => { this.name = name; this.query = ''; input.value = ''; show(); };
     const show = () => {
       const typed = typedName(this.query), name = typed || this.name;
-      const shapes = allShapes(name);
+      const shapes = allShapes(name, open_);
       const others = typed ? suggestions(typed).filter(x => x !== typed).slice(0, 24) : [];
       const out = [];
       if (shapes.length) {
@@ -2612,22 +2782,24 @@ TABS.dicionario = {
         const basses = [...new Set(c.tones.slice(1, 4).map(t => (c.root + t) % 12))].filter(n => n !== c.root);
         const inversions = [root, ...basses.map(n => `${root}/${(root[1] === '#' ? NOTES : BASS)[n]}`)];
         out.push(h('div', { class: 'chord-title' }, name), h('div', { class: 'mute' }, chordWords(name)),
+          h('div', { class: 'sequence-strings' }, `${this.tuning === STANDARD ? 'Afinação padrão' : 'Afinação ' + this.tuning}: `, h('b', {}, letters.join('  '))),
           h('div', { class: 'inversions' }, h('span', { class: 'mute' }, 'Inversões: '),
             inversions.map(n => h('button', { class: n === name ? 'on' : '', onclick: () => open(n) }, n))));
       }
       if (others.length) out.unshift(h('div', { class: 'suggest' }, others.map(n => h('button', { onclick: () => open(n) }, n))));
       if (shapes.length) {
-        out.push(h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'shape', title: 'Ver o dedilhado', onclick: () => openShape(name, frets) },
+        out.push(h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'shape', title: 'Ver o dedilhado', onclick: () => openShape(name, frets, null, this.tuning) },
           h('b', {}, name), chordSvg(frets)))));
       }
+      if (!shapes.length && parseChord(name)) out.push(h('p', { class: 'mute' }, `Não achei posição para ${name} nesta afinação.`));
       if (!out.length) out.push(h('p', { class: 'mute' }, `Não reconheci "${name}". Use a cifra, como C, F#m ou A7M.`));
       results.replaceChildren(...out);
     };
     const paint = () => {
-      const sounding = this.frets.map((f, s) => (f < 0 ? null : OPEN_STRINGS[s] + f)).filter(n => n !== null);
+      const sounding = this.frets.map((f, s) => (f < 0 ? null : open_[s] + f)).filter(n => n !== null);
       const bass = this.frets.findIndex(f => f >= 0);
       const touched = this.frets.some(f => f > 0);
-      const names = touched ? identifyChord(this.frets) : [];
+      const names = touched ? identifyChord(this.frets, open_) : [];
       const move = step => { this.start = Math.min(17, Math.max(1, this.start + step)); paint(); };
       const set = (s, f) => { this.frets[s] = f; paint(); };
       const cells = [];
@@ -2643,7 +2815,7 @@ TABS.dicionario = {
             h('div', { class: 'mini' }, h('i', { style: `top:${(this.start - 1) / 21 * 100}%` })),
             h('button', { onclick: () => move(1), 'aria-label': 'Próximas casas' }, '﹀')),
           h('div', { class: 'board' },
-            h('span'), 'EADGBE'.split('').map(n => h('span', { class: 'string' }, n)),
+            h('span'), letters.map(n => h('span', { class: 'string' }, n)),
             cells,
             h('span'), this.frets.map((f, s) => h('button', { class: 'mark ' + (f < 0 ? 'muted' : s === bass ? 'bass' : 'on'), 'aria-label': `${6 - s}ª corda: ${f < 0 ? 'não toca' : 'toca'}`,
               onclick: () => set(s, f < 0 ? 0 : -1) }, f < 0 ? '✕' : '')))),
@@ -2654,14 +2826,17 @@ TABS.dicionario = {
             if (!sounding.length || !names[0]) return toast('Marque no braço as notas do acorde.');
             open(names[0]); search.scrollIntoView({ behavior: 'smooth' });
           } }, 'Buscar acorde')),
-        h('button', { class: 'ghost save', onclick: () => (touched ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Marque o acorde primeiro.')) }, '💾 Salvar este desenho'));
+        h('button', { class: 'ghost save', onclick: () => (touched ? openShape(names[0] || 'Meu acorde', [...this.frets], null, this.tuning) : toast('Marque o acorde primeiro.')) }, '💾 Salvar este desenho'));
     };
     const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false,
       oninput: () => { this.query = input.value; show(); },
       // com o teclado aberto, a busca sobe para o topo e os acordes aparecem logo abaixo
       onfocus: () => setTimeout(() => search.scrollIntoView({ behavior: 'smooth' }), 300) });
     const search = h('div', { class: 'card results' }, input, results);
-    body.replaceChildren(h('div', { class: 'dictionary' }, h('div', { class: 'card' }, neck), search));
+    body.replaceChildren(h('div', { class: 'dictionary' }, h('div', { class: 'card' },
+      h('label', { class: 'field tuning' }, 'Afinação', tuningSelect),
+      h('div', { class: 'sequence-strings' }, 'Cordas (6ª → 1ª): ', h('b', {}, letters.join('  '))),
+      neck), search));
     paint(); show();
   },
 };
@@ -2804,15 +2979,17 @@ function pickingTab(frets) {
   return [at(0), at(n - 3), at(n - 1), at(n - 2), at(n - 4), at(n - 1), at(n - 2), at(n - 1)].join(' ');
 }
 
-function openShape(name, frets, onSaved) {
+function openShape(name, frets, onSaved, tuning = STANDARD) {
   const d = h('dialog', { class: 'chord-dialog' });
   d.onclose = () => { TabPlayer.stop(); d.remove(); };
   const label = h('input', { value: name, maxLength: 40 });
   d.append(h('h2', {}, name), chordSvg(frets),
-    h('button', { class: 'go', style: 'width:100%;margin-bottom:8px', onclick: () => { d.close(); openProgression(name, frets); } }, '🎼 Criar progressão'),
-    tabBlock({ tab: pickingTab(frets), bpm: 72, div: 2, title: 'Dedilhado' }),
+    h('button', { class: 'go', style: 'width:100%;margin-bottom:8px', onclick: () => { d.close(); openProgression(name, frets, TUNINGS[tuning]); } }, '🎼 Criar progressão'),
+    // o tocador de tablatura só conhece a afinação padrão
+    tuning === STANDARD ? tabBlock({ tab: pickingTab(frets), bpm: 72, div: 2, title: 'Dedilhado' })
+      : h('p', { class: 'mute' }, `Afinação ${tuning}: ${stringNames(tuning).join(' ')}`),
     h('div', { class: 'row' }, label, h('button', { onclick: async () => {
-      await DB.put('estudo', { id: 'acorde:' + uid(), nome: label.value.trim() || name, frets });
+      await DB.put('estudo', { id: 'acorde:' + uid(), nome: label.value.trim() || name, frets, afinacao: tuning });
       toast('Salvo em Meus acordes.'); d.close(); onSaved?.();
     } }, '💾 Salvar')),
     h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { class: 'ghost', onclick: () => d.close() }, 'Fechar')));
@@ -2823,7 +3000,7 @@ function openShape(name, frets, onSaved) {
 const Worship = { chord: 'G', key: 'G' };
 function renderWorship(el) {
   const chordBox = h('div'), progression = h('div'), mine = h('div');
-  const card = (title, frets, extra) => h('button', { class: 'card shape', onclick: () => openShape(title, frets, drawMine) },
+  const card = (title, frets, extra, tuning) => h('button', { class: 'card shape', onclick: () => openShape(title, frets, drawMine, tuning) },
     h('b', {}, title), chordSvg(frets), extra ? h('span', { class: 'mute' }, extra) : null);
   const group = (title, hint, cards) => (cards.length ? [h('h3', {}, title), h('p', { class: 'mute' }, hint), h('div', { class: 'shapes' }, cards)] : []);
   const drawChord = () => {
@@ -2844,7 +3021,7 @@ function renderWorship(el) {
   };
   const drawMine = async () => {
     const list = (await DB.all('estudo')).filter(x => x.id.startsWith('acorde:'));
-    mine.replaceChildren(...(list.length ? [h('div', { class: 'shapes' }, list.map(o => h('div', {}, card(o.nome, o.frets),
+    mine.replaceChildren(...(list.length ? [h('div', { class: 'shapes' }, list.map(o => h('div', {}, card(o.nome, o.frets, o.afinacao && o.afinacao !== STANDARD ? o.afinacao : null, TUNINGS[o.afinacao] ? o.afinacao : STANDARD),
       h('button', { class: 'ghost', onclick: async () => { if (!confirm(`Apagar "${o.nome}"?`)) return; await DB.del('estudo', o.id); drawMine(); } }, '🗑 Apagar'))))]
       : [h('p', { class: 'mute' }, 'Nada salvo ainda. Toque numa forma e em Salvar, ou crie a sua em "Desenhar o acorde".')]));
   };
@@ -2917,7 +3094,7 @@ function keysFor(name) {
   return exact.length ? { keys: exact, loose: false } : { keys: find(c.tones.filter(t => [0, 7, 10, 11].includes(t) || t === (c.tones.includes(4) ? 4 : 3))), loose: true };
 }
 
-function openProgression(name, frets) {
+function openProgression(name, frets, open = OPEN_STRINGS) {
   const d = h('dialog', { class: 'progression-dialog' });
   let timers = [];
   const stop = () => { timers.forEach(clearTimeout); timers = []; };
@@ -2946,7 +3123,7 @@ function openProgression(name, frets) {
     const sequence = degrees => {
       const chords = degrees.map(g => {
         const x = degreeChord(field, tonic, g, seventh);
-        const shape = g === degree ? frets : (allShapes(x.name)[0] || chordShapes(x.name)[0]);
+        const shape = g === degree ? frets : allShapes(x.name, open)[0];
         return { ...x, shape, current: g === degree };
       });
       const cards = chords.map(x => h('div', { class: 'shape' + (x.current ? ' current' : '') },
@@ -2955,7 +3132,7 @@ function openProgression(name, frets) {
         stop();
         chords.forEach((x, i) => timers.push(setTimeout(() => {
           cards.forEach((el, j) => el.classList.toggle('playing', i === j));
-          if (x.shape) strum(x.shape);
+          if (x.shape) strum(x.shape, open);
         }, i * 1500)));
         timers.push(setTimeout(() => cards.forEach(el => el.classList.remove('playing')), chords.length * 1500));
       };
@@ -2976,159 +3153,6 @@ function openProgression(name, frets) {
   showKeys();
   d.showModal();
 }
-
-'use strict';
-const TUNINGS = {
-  'Padrão (E A D G B E)': [40, 45, 50, 55, 59, 64],
-  'Meio tom abaixo (Eb)': [39, 44, 49, 54, 58, 63],
-  'Um tom abaixo (D)': [38, 43, 48, 53, 57, 62],
-  'Drop D': [38, 45, 50, 55, 59, 64],
-  'Drop C': [36, 43, 48, 53, 57, 62],
-  'Open G': [38, 43, 50, 55, 59, 62],
-  'Open D': [38, 45, 50, 54, 57, 62],
-  'DADGAD': [38, 45, 50, 55, 57, 62],
-};
-const freqOf = midi => 440 * 2 ** ((midi - 69) / 12);
-const nameOf = midi => NOTES[((midi % 12) + 12) % 12];
-
-// Detecção de altura (método YIN). Devolve a frequência em Hz ou 0 se não houver nota clara.
-function detectPitch(buf, rate) {
-  let rms = 0;
-  for (const v of buf) rms += v * v;
-  if (Math.sqrt(rms / buf.length) < 0.008) return 0;
-  const min = Math.floor(rate / 1200), max = Math.ceil(rate / 55), size = buf.length - max;
-  const d = new Float32Array(max + 1);
-  let sum = 0;
-  d[0] = 1;
-  for (let tau = 1; tau <= max; tau++) {
-    let s = 0;
-    for (let i = 0; i < size; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
-    sum += s;
-    d[tau] = sum ? s * tau / sum : 1;
-  }
-  for (let tau = min; tau < max; tau++) {
-    if (d[tau] < 0.15) {
-      while (tau + 1 < max && d[tau + 1] < d[tau]) tau++;
-      const a = d[tau - 1], b = d[tau], c = d[tau + 1];
-      const shift = (a - c) / (2 * (a - 2 * b + c)) || 0;
-      return rate / (tau + shift);
-    }
-  }
-  return 0;
-}
-
-TABS.afinador = {
-  tuning: Object.keys(TUNINGS)[0],
-  target: null, // corda escolhida; null = automático
-  stream: null,
-  run: 0,
-  render(el) {
-    this.leave();
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = (tag, attrs, ...kids) => {
-      const e = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-      e.append(...kids);
-      return e;
-    };
-    // mostrador: -50 a +50 cents viram -42 a +42 graus em volta do pino (180, 330)
-    const tick = (angle, from = 250, to = 290) => svg('line', { x1: 180, y1: 330 - from, x2: 180, y2: 330 - to, transform: `rotate(${angle} 180 330)`, class: 'tick' });
-    const needle = svg('g', { class: 'needle' }, svg('polygon', { points: '177,330 183,330 180.6,40 179.4,40' }), svg('circle', { cx: 180, cy: 330, r: 7 }));
-    const dial = svg('svg', { viewBox: '-16 0 392 380', class: 'dial' },
-      tick(-42), tick(-24), tick(-4.5), tick(4.5), tick(24), tick(42),
-      svg('text', { x: -4, y: 140 }, '♭'), svg('text', { x: 364, y: 140 }, '♯'),
-      svg('circle', { cx: 180, cy: 330, r: 36, class: 'hub' }), needle);
-    const letter = h('span', {}, '—'), octave = h('sub');
-    const note = h('div', { class: 'note' }, letter, octave);
-    const hz = h('div', { class: 'hz' }, ' ');
-    const hint = h('p', { class: 'hint' }, 'Toque no microfone e depois numa corda.');
-    const level = h('i');
-    const notes = h('div', { class: 'chromatic' }, [9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8].map(n =>
-      h('button', { 'data-n': n, 'aria-label': `Ouvir ${NOTES[n]}`, onclick: () => tone(57 + (n + 3) % 12) }, NOTES[n])));
-    const strings = h('div', { class: 'row', style: 'justify-content:center' });
-    const drawStrings = () => strings.replaceChildren(
-      h('button', { class: this.target === null ? 'on' : '', onclick: () => { this.target = null; drawStrings(); } }, 'Auto'),
-      ...TUNINGS[this.tuning].map((m, i) => h('button', { class: this.target === m ? 'on' : '', onclick: () => {
-        this.target = m; drawStrings(); tone(m);
-      } }, `${6 - i}ª ${nameOf(m)}`)));
-    drawStrings();
-    const sel = h('select', { onchange: () => { this.tuning = sel.value; this.target = null; drawStrings(); } },
-      Object.keys(TUNINGS).map(k => h('option', { value: k }, k)));
-    sel.value = this.tuning;
-
-    const show = (midi, goal) => {
-      const cents = (midi - goal) * 100, ok = Math.abs(cents) <= 5;
-      letter.textContent = nameOf(goal);
-      octave.textContent = Math.floor(goal / 12) - 1;
-      needle.style.transform = `rotate(${Math.max(-50, Math.min(50, cents)) * 0.84}deg)`;
-      tuner.classList.toggle('ok', ok);
-      tuner.classList.add('hearing');
-      notes.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n === ((goal % 12) + 12) % 12));
-      hint.textContent = ok ? '✅ Afinada!' : `${cents < 0 ? 'Baixa: aperte a corda' : 'Alta: afrouxe a corda'} (${cents > 0 ? '+' : ''}${Math.round(cents)} cents)`;
-    };
-    const micBtn = h('button', { class: 'mic', 'aria-label': 'Ligar ou desligar o microfone', onclick: async () => {
-      if (this.stream) { this.leave(); tuner.classList.remove('listening', 'hearing', 'ok'); level.style.height = '0'; hint.textContent = 'Microfone desligado.'; return; }
-      const run = ++this.run;
-      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
-      const ctx = this.ctx = new AudioContext();
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-        if (run !== this.run) return stream.getTracks().forEach(t => t.stop());
-        this.stream = stream;
-      } catch {
-        ctx.close(); if (this.ctx === ctx) this.ctx = null;
-        hint.textContent = 'Não consegui usar o microfone. Libere a permissão no navegador. Você ainda pode afinar de ouvido tocando nas notas abaixo.';
-        return;
-      }
-      tuner.classList.add('listening');
-      hint.textContent = 'Toque uma corda por vez.';
-      await ctx.resume();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 4096;
-      ctx.createMediaStreamSource(this.stream).connect(analyser);
-      const buf = new Float32Array(analyser.fftSize), history = [];
-      let silent = 0;
-      this.timer = setInterval(() => {
-        analyser.getFloatTimeDomainData(buf);
-        let power = 0;
-        for (const v of buf) power += v * v;
-        level.style.height = Math.min(100, Math.sqrt(power / buf.length) * 500) + '%';
-        const f = detectPitch(buf, ctx.sampleRate);
-        if (!f) { if (++silent > 12) { history.length = 0; tuner.classList.remove('hearing', 'ok'); } return; }
-        silent = 0;
-        history.push(f); if (history.length > 5) history.shift();
-        const freq = [...history].sort((a, b) => a - b)[history.length >> 1];
-        const midi = 69 + 12 * Math.log2(freq / 440);
-        hz.textContent = freq.toFixed(1).replace('.', ',') + ' Hz';
-        show(midi, this.target ?? Math.round(midi)); // automático: a nota mais próxima
-      }, 80);
-    } }, h('span', {}, '🎤'), h('span', { class: 'level' }, level));
-
-    let toneCtx;
-    const tone = midi => {
-      toneCtx ||= new AudioContext();
-      const t = toneCtx.currentTime, o = toneCtx.createOscillator(), g = toneCtx.createGain();
-      o.type = 'triangle';
-      o.frequency.value = freqOf(midi);
-      g.gain.setValueAtTime(0.5, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 2.5);
-      o.connect(g).connect(toneCtx.destination);
-      o.start(t); o.stop(t + 2.5);
-    };
-
-    const tuner = h('div', { class: 'card tuner' },
-      h('div', { class: 'top' }, micBtn, sel), note, hz, dial, notes, hint, strings,
-      h('p', { class: 'mute' }, 'Toque numa nota ou corda para ouvir a referência.'));
-    el.replaceChildren(h('h2', {}, 'Afinador'), tuner);
-  },
-  leave() {
-    this.run++;
-    clearInterval(this.timer);
-    this.stream?.getTracks().forEach(t => t.stop());
-    this.stream = null;
-    this.ctx?.close(); this.ctx = null;
-  },
-};
 
 'use strict';
 const Player = {

@@ -136,15 +136,17 @@ function pickingTab(frets) {
   return [at(0), at(n - 3), at(n - 1), at(n - 2), at(n - 4), at(n - 1), at(n - 2), at(n - 1)].join(' ');
 }
 
-function openShape(name, frets, onSaved) {
+function openShape(name, frets, onSaved, tuning = STANDARD) {
   const d = h('dialog', { class: 'chord-dialog' });
   d.onclose = () => { TabPlayer.stop(); d.remove(); };
   const label = h('input', { value: name, maxLength: 40 });
   d.append(h('h2', {}, name), chordSvg(frets),
-    h('button', { class: 'go', style: 'width:100%;margin-bottom:8px', onclick: () => { d.close(); openProgression(name, frets); } }, '🎼 Criar progressão'),
-    tabBlock({ tab: pickingTab(frets), bpm: 72, div: 2, title: 'Dedilhado' }),
+    h('button', { class: 'go', style: 'width:100%;margin-bottom:8px', onclick: () => { d.close(); openProgression(name, frets, TUNINGS[tuning]); } }, '🎼 Criar progressão'),
+    // o tocador de tablatura só conhece a afinação padrão
+    tuning === STANDARD ? tabBlock({ tab: pickingTab(frets), bpm: 72, div: 2, title: 'Dedilhado' })
+      : h('p', { class: 'mute' }, `Afinação ${tuning}: ${stringNames(tuning).join(' ')}`),
     h('div', { class: 'row' }, label, h('button', { onclick: async () => {
-      await DB.put('estudo', { id: 'acorde:' + uid(), nome: label.value.trim() || name, frets });
+      await DB.put('estudo', { id: 'acorde:' + uid(), nome: label.value.trim() || name, frets, afinacao: tuning });
       toast('Salvo em Meus acordes.'); d.close(); onSaved?.();
     } }, '💾 Salvar')),
     h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { class: 'ghost', onclick: () => d.close() }, 'Fechar')));
@@ -155,7 +157,7 @@ function openShape(name, frets, onSaved) {
 const Worship = { chord: 'G', key: 'G' };
 function renderWorship(el) {
   const chordBox = h('div'), progression = h('div'), mine = h('div');
-  const card = (title, frets, extra) => h('button', { class: 'card shape', onclick: () => openShape(title, frets, drawMine) },
+  const card = (title, frets, extra, tuning) => h('button', { class: 'card shape', onclick: () => openShape(title, frets, drawMine, tuning) },
     h('b', {}, title), chordSvg(frets), extra ? h('span', { class: 'mute' }, extra) : null);
   const group = (title, hint, cards) => (cards.length ? [h('h3', {}, title), h('p', { class: 'mute' }, hint), h('div', { class: 'shapes' }, cards)] : []);
   const drawChord = () => {
@@ -176,7 +178,7 @@ function renderWorship(el) {
   };
   const drawMine = async () => {
     const list = (await DB.all('estudo')).filter(x => x.id.startsWith('acorde:'));
-    mine.replaceChildren(...(list.length ? [h('div', { class: 'shapes' }, list.map(o => h('div', {}, card(o.nome, o.frets),
+    mine.replaceChildren(...(list.length ? [h('div', { class: 'shapes' }, list.map(o => h('div', {}, card(o.nome, o.frets, o.afinacao && o.afinacao !== STANDARD ? o.afinacao : null, TUNINGS[o.afinacao] ? o.afinacao : STANDARD),
       h('button', { class: 'ghost', onclick: async () => { if (!confirm(`Apagar "${o.nome}"?`)) return; await DB.del('estudo', o.id); drawMine(); } }, '🗑 Apagar'))))]
       : [h('p', { class: 'mute' }, 'Nada salvo ainda. Toque numa forma e em Salvar, ou crie a sua em "Desenhar o acorde".')]));
   };

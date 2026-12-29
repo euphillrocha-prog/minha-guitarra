@@ -1,5 +1,8 @@
 'use strict';
 Player.init();
+// tela travada: sem zoom de pinça (o iPhone ignora a regra do viewport)
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 document.querySelectorAll('#nav button[data-tab], #mais button').forEach(b => (b.onclick = () => show(b.dataset.tab)));
 $('#btn-mais').onclick = e => { e.stopPropagation(); $('#mais').hidden = !$('#mais').hidden; };
 document.addEventListener('click', e => { if (!$('#mais').contains(e.target)) $('#mais').hidden = true; });

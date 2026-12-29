@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#121214">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -241,6 +241,9 @@ button.save{width:100%;margin-top:8px}
 .list-row .edit{background:none;border:0;padding:12px;color:var(--mute);line-height:0}
 .list-row .edit svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .list-row.playing .name{color:#f07427}
+/* sem zoom: nem pinça, nem toque duplo, nem ao tocar num campo (o iPhone aproxima se a letra for menor que 16px) */
+html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
+input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{font-size:16px}
 </style>
 </head>
 <body>
@@ -3319,6 +3322,9 @@ TABS.escala = {
 
 'use strict';
 Player.init();
+// tela travada: sem zoom de pinça (o iPhone ignora a regra do viewport)
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 document.querySelectorAll('#nav button[data-tab], #mais button').forEach(b => (b.onclick = () => show(b.dataset.tab)));
 $('#btn-mais').onclick = e => { e.stopPropagation(); $('#mais').hidden = !$('#mais').hidden; };
 document.addEventListener('click', e => { if (!$('#mais').contains(e.target)) $('#mais').hidden = true; });

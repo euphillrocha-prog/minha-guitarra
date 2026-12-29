@@ -229,3 +229,6 @@ button.save{width:100%;margin-top:8px}
 .list-row .edit{background:none;border:0;padding:12px;color:var(--mute);line-height:0}
 .list-row .edit svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .list-row.playing .name{color:#f07427}
+/* sem zoom: nem pinça, nem toque duplo, nem ao tocar num campo (o iPhone aproxima se a letra for menor que 16px) */
+html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
+input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{font-size:16px}

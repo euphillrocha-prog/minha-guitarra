@@ -36,11 +36,6 @@ pre{background:#0c0c0e;border-radius:8px;padding:10px;overflow-x:auto;font-size:
 #pages canvas,#pages img{max-width:100%;width:900px;height:auto;display:block;margin:0 auto 8px;background:#fff}
 #count{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:120px;font-weight:700;color:var(--acc);text-shadow:0 2px 20px #000;pointer-events:none;z-index:21}
 .tuner{text-align:center}
-.note{font-size:96px;font-weight:700;line-height:1.1}
-.meter{position:relative;height:60px;margin:10px auto;max-width:420px;border-bottom:2px solid var(--line)}
-.meter::before{content:"";position:absolute;left:calc(50% - 1px);top:0;bottom:0;width:2px;background:var(--mute)}
-.needle{position:absolute;bottom:0;width:6px;height:52px;margin-left:-3px;left:50%;background:var(--bad);border-radius:3px;transition:left .1s}
-.needle.ok{background:var(--ok)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal button{min-height:52px;padding:4px;display:flex;flex-direction:column;align-items:center}
 .cal .today{border-color:var(--mute)}.cal .has{background:#3a2c12;border-color:var(--acc)}
@@ -51,7 +46,7 @@ pre{background:#0c0c0e;border-radius:8px;padding:10px;overflow-x:auto;font-size:
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;width:min(460px,94vw)}
 dialog form{display:flex;flex-direction:column;gap:10px}
 dialog::backdrop{background:#000a}
-@media(max-width:640px){.note{font-size:72px}}
+@media(max-width:640px){}
 body.viewing{overflow:hidden}body.viewing #player{display:none}
 #viewer .bar .title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #viewer .controls{border-top:1px solid var(--line);border-bottom:none;flex-wrap:nowrap;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
@@ -203,3 +198,28 @@ button.save{width:100%;margin-top:8px}
 .sequence .shape.playing{background:#f0742733}
 #update{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + 10px);z-index:45;padding:12px}
 .sequence .shape{border-radius:10px}
+/* afinador */
+.tuner{background:#171717;max-width:520px;margin:0 auto}
+.tuner .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tuner select{font-size:14px;min-width:0;max-width:70%}
+.mic{display:flex;gap:6px;align-items:center;background:none;border:1px solid var(--line);font-size:26px;padding:4px 12px;filter:grayscale(1)}
+.listening .mic{filter:none;border-color:#f07427}
+.level{display:flex;align-items:flex-end;width:9px;height:34px;border-radius:5px;background:#444;overflow:hidden}
+.level i{display:block;width:100%;height:0;background:#f07427;transition:height .1s}
+.tuner .note{font-size:104px;font-weight:400;line-height:1.1;color:#777;margin-top:6px}
+.tuner .note sub{font-size:30px;vertical-align:baseline;margin-left:4px}
+.tuner .hz{font-size:18px;min-height:28px}
+.tuner.hearing .note{color:var(--text)}
+.dial{display:block;width:100%;max-width:400px;max-height:42vh;margin:0 auto}
+.dial .tick{stroke:#777;stroke-width:2}
+.dial text{fill:#999;font-size:26px;text-anchor:middle}
+.dial .hub{fill:none;stroke:#444;stroke-width:3}
+.dial .needle{transform-origin:180px 330px;fill:#777;transition:transform .12s}
+.hearing .dial .needle{fill:var(--bad)}
+.tuner.ok .note{color:var(--ok)}
+.tuner.ok .dial .needle{fill:var(--ok)}
+.tuner.ok .dial .hub{stroke:var(--ok)}
+.chromatic{display:grid;grid-template-columns:repeat(12,1fr);margin:4px 0}
+.chromatic button{background:none;border:0;border-bottom:4px solid transparent;border-radius:0;padding:8px 0;color:#777;font-size:14px;min-width:0}
+.chromatic button.on{color:var(--text);border-bottom-color:#f07427;font-weight:700}
+.hint{min-height:24px;margin:8px 0}

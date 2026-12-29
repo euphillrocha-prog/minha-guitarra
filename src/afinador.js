@@ -45,9 +45,27 @@ TABS.afinador = {
   run: 0,
   render(el) {
     this.leave();
-    const note = h('div', { class: 'note' }, '—');
-    const hint = h('p', {}, 'Ligue o microfone e toque uma corda por vez.');
-    const needle = h('div', { class: 'needle' });
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = (tag, attrs, ...kids) => {
+      const e = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      e.append(...kids);
+      return e;
+    };
+    // mostrador: -50 a +50 cents viram -42 a +42 graus em volta do pino (180, 330)
+    const tick = (angle, from = 250, to = 290) => svg('line', { x1: 180, y1: 330 - from, x2: 180, y2: 330 - to, transform: `rotate(${angle} 180 330)`, class: 'tick' });
+    const needle = svg('g', { class: 'needle' }, svg('polygon', { points: '177,330 183,330 180.6,40 179.4,40' }), svg('circle', { cx: 180, cy: 330, r: 7 }));
+    const dial = svg('svg', { viewBox: '-16 0 392 380', class: 'dial' },
+      tick(-42), tick(-24), tick(-4.5), tick(4.5), tick(24), tick(42),
+      svg('text', { x: -4, y: 140 }, '♭'), svg('text', { x: 364, y: 140 }, '♯'),
+      svg('circle', { cx: 180, cy: 330, r: 36, class: 'hub' }), needle);
+    const letter = h('span', {}, '—'), octave = h('sub');
+    const note = h('div', { class: 'note' }, letter, octave);
+    const hz = h('div', { class: 'hz' }, ' ');
+    const hint = h('p', { class: 'hint' }, 'Toque no microfone e depois numa corda.');
+    const level = h('i');
+    const notes = h('div', { class: 'chromatic' }, [9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8].map(n =>
+      h('button', { 'data-n': n, 'aria-label': `Ouvir ${NOTES[n]}`, onclick: () => tone(57 + (n + 3) % 12) }, NOTES[n])));
     const strings = h('div', { class: 'row', style: 'justify-content:center' });
     const drawStrings = () => strings.replaceChildren(
       h('button', { class: this.target === null ? 'on' : '', onclick: () => { this.target = null; drawStrings(); } }, 'Auto'),
@@ -59,8 +77,18 @@ TABS.afinador = {
       Object.keys(TUNINGS).map(k => h('option', { value: k }, k)));
     sel.value = this.tuning;
 
-    const micBtn = h('button', { class: 'primary', onclick: async () => {
-      if (this.stream) { this.leave(); micBtn.textContent = '🎤 Ligar microfone'; return; }
+    const show = (midi, goal) => {
+      const cents = (midi - goal) * 100, ok = Math.abs(cents) <= 5;
+      letter.textContent = nameOf(goal);
+      octave.textContent = Math.floor(goal / 12) - 1;
+      needle.style.transform = `rotate(${Math.max(-50, Math.min(50, cents)) * 0.84}deg)`;
+      tuner.classList.toggle('ok', ok);
+      tuner.classList.add('hearing');
+      notes.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n === ((goal % 12) + 12) % 12));
+      hint.textContent = ok ? '✅ Afinada!' : `${cents < 0 ? 'Baixa: aperte a corda' : 'Alta: afrouxe a corda'} (${cents > 0 ? '+' : ''}${Math.round(cents)} cents)`;
+    };
+    const micBtn = h('button', { class: 'mic', 'aria-label': 'Ligar ou desligar o microfone', onclick: async () => {
+      if (this.stream) { this.leave(); tuner.classList.remove('listening', 'hearing', 'ok'); level.style.height = '0'; hint.textContent = 'Microfone desligado.'; return; }
       const run = ++this.run;
       if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
       const ctx = this.ctx = new AudioContext();
@@ -70,10 +98,11 @@ TABS.afinador = {
         this.stream = stream;
       } catch {
         ctx.close(); if (this.ctx === ctx) this.ctx = null;
-        hint.textContent = 'Não consegui usar o microfone. Libere a permissão no navegador (ícone ao lado do endereço). Você ainda pode afinar de ouvido tocando nas cordas acima.';
+        hint.textContent = 'Não consegui usar o microfone. Libere a permissão no navegador. Você ainda pode afinar de ouvido tocando nas notas abaixo.';
         return;
       }
-      micBtn.textContent = '⏹ Desligar microfone';
+      tuner.classList.add('listening');
+      hint.textContent = 'Toque uma corda por vez.';
       await ctx.resume();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 4096;
@@ -82,23 +111,19 @@ TABS.afinador = {
       let silent = 0;
       this.timer = setInterval(() => {
         analyser.getFloatTimeDomainData(buf);
+        let power = 0;
+        for (const v of buf) power += v * v;
+        level.style.height = Math.min(100, Math.sqrt(power / buf.length) * 500) + '%';
         const f = detectPitch(buf, ctx.sampleRate);
-        if (!f) { if (++silent > 12) history.length = 0; return; }
+        if (!f) { if (++silent > 12) { history.length = 0; tuner.classList.remove('hearing', 'ok'); } return; }
         silent = 0;
         history.push(f); if (history.length > 5) history.shift();
         const freq = [...history].sort((a, b) => a - b)[history.length >> 1];
         const midi = 69 + 12 * Math.log2(freq / 440);
-        const strs = TUNINGS[this.tuning];
-        const goal = this.target ?? strs.reduce((a, b) => Math.abs(b - midi) < Math.abs(a - midi) ? b : a);
-        const cents = (midi - goal) * 100;
-        const ok = Math.abs(cents) <= 5;
-        note.textContent = nameOf(goal);
-        needle.style.left = 50 + Math.max(-50, Math.min(50, cents)) + '%';
-        needle.classList.toggle('ok', ok);
-        hint.textContent = (ok ? '✅ Afinada!' : cents < 0 ? 'Está baixa: aperte a corda ⬆' : 'Está alta: afrouxe a corda ⬇') +
-          `  (${freq.toFixed(1)} Hz, ${cents > 0 ? '+' : ''}${Math.round(cents)} cents)`;
+        hz.textContent = freq.toFixed(1).replace('.', ',') + ' Hz';
+        show(midi, this.target ?? Math.round(midi)); // automático: a nota mais próxima
       }, 80);
-    } }, '🎤 Ligar microfone');
+    } }, h('span', {}, '🎤'), h('span', { class: 'level' }, level));
 
     let toneCtx;
     const tone = midi => {
@@ -112,11 +137,10 @@ TABS.afinador = {
       o.start(t); o.stop(t + 2.5);
     };
 
-    el.replaceChildren(h('h2', {}, 'Afinador'),
-      h('div', { class: 'card tuner' },
-        h('div', { class: 'row', style: 'justify-content:center' }, sel, micBtn),
-        note, h('div', { class: 'meter' }, needle), hint, strings,
-        h('p', { class: 'mute' }, 'Toque num botão de corda para ouvir a nota de referência.')));
+    const tuner = h('div', { class: 'card tuner' },
+      h('div', { class: 'top' }, micBtn, sel), note, hz, dial, notes, hint, strings,
+      h('p', { class: 'mute' }, 'Toque numa nota ou corda para ouvir a referência.'));
+    el.replaceChildren(h('h2', {}, 'Afinador'), tuner);
   },
   leave() {
     this.run++;

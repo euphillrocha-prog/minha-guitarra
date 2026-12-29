@@ -171,7 +171,7 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 @media(min-width:760px){.dictionary{grid-template-columns:330px 1fr}}
 .dictionary>*{min-width:0;margin:0}
 .dictionary input{width:100%}
-.editor{display:flex;gap:6px;justify-content:center;margin-top:12px}
+.editor{display:flex;gap:6px;justify-content:center}
 .mover{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
 .mover button{width:38px;height:38px;padding:0}
 .mini{position:relative;width:26px;height:130px;border-radius:3px;background:repeating-linear-gradient(0deg,#55514a 0 1px,transparent 1px 6px)}
@@ -196,6 +196,11 @@ button.save{width:100%;margin-top:8px}
 .results .shapes{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));margin-top:14px}
 .results .shape{background:none;border:0;padding:4px 0}
 .shapes .shape b{color:#f07427}
+.results{scroll-margin-top:calc(8px + env(safe-area-inset-top))}
+.results input{margin-bottom:8px}
+.results .suggest{flex-wrap:nowrap;overflow-x:auto;margin:0 0 8px}
+.results .suggest button{flex:none}
+@media(max-width:759px){.results{min-height:80vh}}
 </style>
 </head>
 <body>
@@ -2550,7 +2555,7 @@ TABS.dicionario = {
     if (this.mode === 'worship') renderWorship(body); else this.drawDictionary(body);
   },
   drawDictionary(body) {
-    const results = h('div', { class: 'card results' }), neck = h('div');
+    const results = h('div'), neck = h('div');
     const open = name => { this.name = name; this.query = ''; input.value = ''; show(); };
     const show = () => {
       const typed = typedName(this.query), name = typed || this.name;
@@ -2565,7 +2570,7 @@ TABS.dicionario = {
           h('div', { class: 'inversions' }, h('span', { class: 'mute' }, 'Inversões: '),
             inversions.map(n => h('button', { class: n === name ? 'on' : '', onclick: () => open(n) }, n))));
       }
-      if (others.length) out.push(h('div', { class: 'suggest' }, others.map(n => h('button', { onclick: () => open(n) }, n))));
+      if (others.length) out.unshift(h('div', { class: 'suggest' }, others.map(n => h('button', { onclick: () => open(n) }, n))));
       if (shapes.length) {
         out.push(h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'shape', title: 'Ouvir e ver o dedilhado', onclick: () => { strum(frets); openShape(name, frets); } },
           h('b', {}, name), chordSvg(frets)))));
@@ -2602,13 +2607,16 @@ TABS.dicionario = {
           h('button', { onclick: () => { this.frets = [...EMPTY_NECK]; this.start = 1; paint(); } }, 'Limpar'),
           h('button', { class: 'go', onclick: () => {
             if (!sounding.length || !names[0]) return toast('Marque no braço as notas do acorde.');
-            strum(this.frets); open(names[0]); results.scrollIntoView({ behavior: 'smooth' });
+            strum(this.frets); open(names[0]); search.scrollIntoView({ behavior: 'smooth' });
           } }, 'Buscar acorde')),
         h('button', { class: 'ghost save', onclick: () => (touched ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Marque o acorde primeiro.')) }, '💾 Ouvir e salvar este desenho'));
     };
     const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false,
-      oninput: () => { this.query = input.value; show(); } });
-    body.replaceChildren(h('div', { class: 'dictionary' }, h('div', { class: 'card' }, input, neck), results));
+      oninput: () => { this.query = input.value; show(); },
+      // com o teclado aberto, a busca sobe para o topo e os acordes aparecem logo abaixo
+      onfocus: () => setTimeout(() => search.scrollIntoView({ behavior: 'smooth' }), 300) });
+    const search = h('div', { class: 'card results' }, input, results);
+    body.replaceChildren(h('div', { class: 'dictionary' }, h('div', { class: 'card' }, neck), search));
     paint(); show();
   },
 };

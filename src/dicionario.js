@@ -134,7 +134,7 @@ TABS.dicionario = {
     if (this.mode === 'worship') renderWorship(body); else this.drawDictionary(body);
   },
   drawDictionary(body) {
-    const results = h('div', { class: 'card results' }), neck = h('div');
+    const results = h('div'), neck = h('div');
     const open = name => { this.name = name; this.query = ''; input.value = ''; show(); };
     const show = () => {
       const typed = typedName(this.query), name = typed || this.name;
@@ -149,7 +149,7 @@ TABS.dicionario = {
           h('div', { class: 'inversions' }, h('span', { class: 'mute' }, 'Inversões: '),
             inversions.map(n => h('button', { class: n === name ? 'on' : '', onclick: () => open(n) }, n))));
       }
-      if (others.length) out.push(h('div', { class: 'suggest' }, others.map(n => h('button', { onclick: () => open(n) }, n))));
+      if (others.length) out.unshift(h('div', { class: 'suggest' }, others.map(n => h('button', { onclick: () => open(n) }, n))));
       if (shapes.length) {
         out.push(h('div', { class: 'shapes' }, shapes.map(frets => h('button', { class: 'shape', title: 'Ouvir e ver o dedilhado', onclick: () => { strum(frets); openShape(name, frets); } },
           h('b', {}, name), chordSvg(frets)))));
@@ -186,13 +186,16 @@ TABS.dicionario = {
           h('button', { onclick: () => { this.frets = [...EMPTY_NECK]; this.start = 1; paint(); } }, 'Limpar'),
           h('button', { class: 'go', onclick: () => {
             if (!sounding.length || !names[0]) return toast('Marque no braço as notas do acorde.');
-            strum(this.frets); open(names[0]); results.scrollIntoView({ behavior: 'smooth' });
+            strum(this.frets); open(names[0]); search.scrollIntoView({ behavior: 'smooth' });
           } }, 'Buscar acorde')),
         h('button', { class: 'ghost save', onclick: () => (touched ? openShape(names[0] || 'Meu acorde', [...this.frets]) : toast('Marque o acorde primeiro.')) }, '💾 Ouvir e salvar este desenho'));
     };
     const input = h('input', { type: 'search', value: this.query, placeholder: 'Digite o acorde', autocapitalize: 'sentences', autocorrect: 'off', autocomplete: 'off', spellcheck: false,
-      oninput: () => { this.query = input.value; show(); } });
-    body.replaceChildren(h('div', { class: 'dictionary' }, h('div', { class: 'card' }, input, neck), results));
+      oninput: () => { this.query = input.value; show(); },
+      // com o teclado aberto, a busca sobe para o topo e os acordes aparecem logo abaixo
+      onfocus: () => setTimeout(() => search.scrollIntoView({ behavior: 'smooth' }), 300) });
+    const search = h('div', { class: 'card results' }, input, results);
+    body.replaceChildren(h('div', { class: 'dictionary' }, h('div', { class: 'card' }, neck), search));
     paint(); show();
   },
 };

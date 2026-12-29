@@ -159,7 +159,7 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 @media(min-width:760px){.dictionary{grid-template-columns:330px 1fr}}
 .dictionary>*{min-width:0;margin:0}
 .dictionary input{width:100%}
-.editor{display:flex;gap:6px;justify-content:center;margin-top:12px}
+.editor{display:flex;gap:6px;justify-content:center}
 .mover{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
 .mover button{width:38px;height:38px;padding:0}
 .mini{position:relative;width:26px;height:130px;border-radius:3px;background:repeating-linear-gradient(0deg,#55514a 0 1px,transparent 1px 6px)}
@@ -184,3 +184,8 @@ button.save{width:100%;margin-top:8px}
 .results .shapes{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));margin-top:14px}
 .results .shape{background:none;border:0;padding:4px 0}
 .shapes .shape b{color:#f07427}
+.results{scroll-margin-top:calc(8px + env(safe-area-inset-top))}
+.results input{margin-bottom:8px}
+.results .suggest{flex-wrap:nowrap;overflow-x:auto;margin:0 0 8px}
+.results .suggest button{flex:none}
+@media(max-width:759px){.results{min-height:80vh}}

@@ -11,6 +11,8 @@ navigator.storage?.persist?.(); // pede ao navegador para não apagar os dados s
 GOOGLE.share();
 if (location.protocol.startsWith('http')) Guitar.load();
 show(location.hash.slice(1));
+Login.gate();
+$('#btn-logout').onclick = () => Login.lock();
 if (location.protocol.startsWith('http') && navigator.serviceWorker) {
   const hadVersion = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg =>

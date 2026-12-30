@@ -256,7 +256,7 @@ function chordBlobs(canvas, score) {
 }
 
 // Lê as fotos de uma música: cifra (volta o texto) ou partitura (volta as páginas e as palavras).
-async function readPhotos(files, progress) {
+async function readPhotos(files, progress, overlap = true) {
   const pages = [];
   for (const [i, file] of files.entries()) {
     progress(`Lendo a foto ${i + 1} de ${files.length}…`);
@@ -280,5 +280,5 @@ async function readPhotos(files, progress) {
     progress(`Lendo a cifra (${i + 1} de ${pages.length})…`);
     texts.push(wordsToText(await readLines(p.canvas, n => progress(`Lendo a cifra (${i + 1} de ${pages.length}): ${n}%`)), p.canvas.width));
   }
-  return { score: false, text: joinPages(texts) };
+  return { score: false, text: overlap ? joinPages(texts) : texts.filter(Boolean).join('\n\n') };
 }

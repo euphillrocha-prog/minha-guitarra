@@ -178,6 +178,8 @@ TABS.repertorio = {
     const grid = h('div', { class: 'people' },
       h('button', { class: 'person new-song', onclick: async () => saved(await editCifra({}), el) },
         h('span', { class: 'plus' }, '+'), h('b', {}, 'Nova'), h('small', {}, 'música')),
+      h('button', { class: 'person new-song find-song', onclick: () => searchSong(el) },
+        h('span', { class: 'plus' }, '🔍'), h('b', {}, 'Pesquisar'), h('small', {}, 'na web')),
       cards.map(g => h('button', { class: 'person artist', title: g.name, onclick: () => open(g.key) },
         cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
     const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Todas as músicas');

@@ -45,7 +45,7 @@ async function photosToPdf(files) {
   return new File(parts, 'fotos.pdf', { type: 'application/pdf' });
 }
 
-function editCifra(c, removeAsk, song) {
+function editCifra(c, removeAsk, song, preset) {
   return new Promise(resolve => {
     let result = null;
     const d = h('dialog', { class: 'song-dialog song-form' });
@@ -147,12 +147,17 @@ function editCifra(c, removeAsk, song) {
         toast('Lendo a cifra…');
         try { text = await pdfToText(picked.pdf.file); } catch (err) { console.error(err); }
       }
-      // fotos: o app lê e monta a cifra (ou a partitura), a não ser que você tenha escrito o texto
-      let scan = null;
-      if (shots && (!texto.trim() || texto === (c.texto || '').replace(/\s+$/, ''))) {
+      // fotos (ou PDF sem texto): o app lê e monta a cifra (ou a partitura), a não ser que você tenha escrito o texto
+      let scan = null, images = shots && [...shots];
+      const newPdf = (picked.pdf || picked.partitura)?.file;
+      if (!images && newPdf) {
+        try { if (!(await pdfToText(newPdf)).trim()) images = await pdfToImages(newPdf); }
+        catch (err) { console.error(err); }
+      }
+      if (images && (!texto.trim() || texto === (c.texto || '').replace(/\s+$/, ''))) {
         try { const cancel = save.nextElementSibling;
           cancel.disabled = true;
-          scan = await readPhotos([...shots], msg => (save.textContent = msg)).finally(() => { cancel.disabled = false; save.textContent = 'Salvar'; }); }
+          scan = await readPhotos(images, msg => (save.textContent = msg), !!shots).finally(() => { cancel.disabled = false; save.textContent = 'Salvar'; }); }
         catch (err) { console.error(err); toast('Não consegui ler as fotos. Guardei as imagens.'); }
         if (scan?.score) {
           try { sheetFile = await photosToPdf(scan.canvases); text = ''; }
@@ -163,7 +168,7 @@ function editCifra(c, removeAsk, song) {
         }
       }
       const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
-      result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots ? findKeyInText(text) : ''),
+      result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots || preset ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (youtube) result.youtube = youtube; else delete result.youtube;
       if (sheetFile) {
@@ -179,7 +184,6 @@ function editCifra(c, removeAsk, song) {
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
       h('div', { class: 'field' }, 'Autor ou ministério', author, suggestions),
-      part('Buscar a cifra na web', webSheet(area, name, author)),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
@@ -199,6 +203,14 @@ function editCifra(c, removeAsk, song) {
     d.onclose = () => { d.remove(); resolve(result); };
     document.body.append(d);
     d.showModal();
+    // veio da pesquisa: já preenche e salva sozinho
+    if (preset) {
+      name.value = preset.nome; author.value = preset.autor;
+      if (preset.text) area.value = preset.text;
+      if (preset.file) picked[preset.key] = { file: preset.file, reset: () => delete picked[preset.key] };
+      if (preset.photos) picked.foto = { files: preset.photos, reset: () => delete picked.foto };
+      form.requestSubmit();
+    }
   });
 }
 

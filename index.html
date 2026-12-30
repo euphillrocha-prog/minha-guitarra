@@ -381,6 +381,11 @@ header h1{font-size:16px}
 .yt-player{flex:none;height:200px;background:#000}
 .yt-player iframe{width:100%;height:100%;border:0;display:block}
 #viewer .yt-player~#pages.sheet{padding-bottom:60px;min-height:0}
+.song-dialog .found{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%}
+.found span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.found em{font-style:normal;color:var(--acc);font-size:14px;flex:none}
+.web-box h3{margin:0}
+.song-form>input[type=search]{width:100%;margin-bottom:12px;flex:none}
 </style>
 </head>
 <body>
@@ -2128,7 +2133,7 @@ async function photosToPdf(files) {
   return new File(parts, 'fotos.pdf', { type: 'application/pdf' });
 }
 
-function editCifra(c, removeAsk, song) {
+function editCifra(c, removeAsk, song, preset) {
   return new Promise(resolve => {
     let result = null;
     const d = h('dialog', { class: 'song-dialog song-form' });
@@ -2230,12 +2235,17 @@ function editCifra(c, removeAsk, song) {
         toast('Lendo a cifra…');
         try { text = await pdfToText(picked.pdf.file); } catch (err) { console.error(err); }
       }
-      // fotos: o app lê e monta a cifra (ou a partitura), a não ser que você tenha escrito o texto
-      let scan = null;
-      if (shots && (!texto.trim() || texto === (c.texto || '').replace(/\s+$/, ''))) {
+      // fotos (ou PDF sem texto): o app lê e monta a cifra (ou a partitura), a não ser que você tenha escrito o texto
+      let scan = null, images = shots && [...shots];
+      const newPdf = (picked.pdf || picked.partitura)?.file;
+      if (!images && newPdf) {
+        try { if (!(await pdfToText(newPdf)).trim()) images = await pdfToImages(newPdf); }
+        catch (err) { console.error(err); }
+      }
+      if (images && (!texto.trim() || texto === (c.texto || '').replace(/\s+$/, ''))) {
         try { const cancel = save.nextElementSibling;
           cancel.disabled = true;
-          scan = await readPhotos([...shots], msg => (save.textContent = msg)).finally(() => { cancel.disabled = false; save.textContent = 'Salvar'; }); }
+          scan = await readPhotos(images, msg => (save.textContent = msg), !!shots).finally(() => { cancel.disabled = false; save.textContent = 'Salvar'; }); }
         catch (err) { console.error(err); toast('Não consegui ler as fotos. Guardei as imagens.'); }
         if (scan?.score) {
           try { sheetFile = await photosToPdf(scan.canvases); text = ''; }
@@ -2246,7 +2256,7 @@ function editCifra(c, removeAsk, song) {
         }
       }
       const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
-      result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots ? findKeyInText(text) : ''),
+      result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots || preset ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (youtube) result.youtube = youtube; else delete result.youtube;
       if (sheetFile) {
@@ -2262,7 +2272,6 @@ function editCifra(c, removeAsk, song) {
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
       h('div', { class: 'field' }, 'Autor ou ministério', author, suggestions),
-      part('Buscar a cifra na web', webSheet(area, name, author)),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
@@ -2282,6 +2291,14 @@ function editCifra(c, removeAsk, song) {
     d.onclose = () => { d.remove(); resolve(result); };
     document.body.append(d);
     d.showModal();
+    // veio da pesquisa: já preenche e salva sozinho
+    if (preset) {
+      name.value = preset.nome; author.value = preset.autor;
+      if (preset.text) area.value = preset.text;
+      if (preset.file) picked[preset.key] = { file: preset.file, reset: () => delete picked[preset.key] };
+      if (preset.photos) picked.foto = { files: preset.photos, reset: () => delete picked.foto };
+      form.requestSubmit();
+    }
   });
 }
 
@@ -3452,7 +3469,7 @@ function chordBlobs(canvas, score) {
 }
 
 // Lê as fotos de uma música: cifra (volta o texto) ou partitura (volta as páginas e as palavras).
-async function readPhotos(files, progress) {
+async function readPhotos(files, progress, overlap = true) {
   const pages = [];
   for (const [i, file] of files.entries()) {
     progress(`Lendo a foto ${i + 1} de ${files.length}…`);
@@ -3476,39 +3493,111 @@ async function readPhotos(files, progress) {
     progress(`Lendo a cifra (${i + 1} de ${pages.length})…`);
     texts.push(wordsToText(await readLines(p.canvas, n => progress(`Lendo a cifra (${i + 1} de ${pages.length}): ${n}%`)), p.canvas.width));
   }
-  return { score: false, text: joinPages(texts) };
+  return { score: false, text: overlap ? joinPages(texts) : texts.filter(Boolean).join('\n\n') };
 }
 
 'use strict';
 // ---------- Buscar cifra na web e música no YouTube ----------
 const openWeb = url => window.open(url, '_blank', 'noopener');
 
-// Os sites de cifra não deixam outro app ler as páginas: a busca abre o site e a cifra copiada entra aqui.
-function webSheet(area, name, author) {
-  const q = h('input', { type: 'search', placeholder: 'Nome da música e do ministério', enterkeyhint: 'search' });
-  const words = () => q.value.trim() || `${name.value} ${author.value}`.trim();
-  const search = prefix => () => {
-    if (!words()) return toast('Escreva o nome da música.');
-    openWeb('https://www.google.com/search?q=' + encodeURIComponent(`${prefix} ${words()}`));
+// Lista de músicas vinda da busca do Cifra Club (só nomes; a cifra em si é a pessoa que abre e traz).
+async function findSongs(q) {
+  const res = await fetch('https://solr.sscdn.co/cc/h2/?q=' + encodeURIComponent(q));
+  const text = await res.text();
+  const data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  return data.response.docs.filter(d => d.t === '2' && d.u && d.d).map(d => ({ nome: d.m, autor: d.a, url: `https://www.cifraclub.com.br/${d.d}/${d.u}/` }));
+}
+
+// PDF sem texto (print de página inteira, escaneado): vira imagens para o app ler.
+async function pdfToImages(file) {
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  const out = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n), viewport = page.getViewport({ scale: 1400 / page.getViewport({ scale: 1 }).width });
+    const full = h('canvas', { width: Math.round(viewport.width), height: Math.round(viewport.height) }), ctx = full.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, full.width, full.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    // página muito comprida: corta em pedaços, numa fileira lisa para não partir uma linha
+    for (let top = 0; top < full.height;) {
+      let end = Math.min(full.height, top + 2600);
+      while (end < full.height && end > top + 1800) {
+        const row = ctx.getImageData(0, end, full.width, 1).data;
+        if (row.every((v, i) => Math.abs(v - row[i % 4]) < 12)) break;
+        end--;
+      }
+      const part = h('canvas', { width: full.width, height: end - top });
+      part.getContext('2d').drawImage(full, 0, top, full.width, end - top, 0, 0, full.width, end - top);
+      out.push(new File([await new Promise(ok => part.toBlob(ok))], `pagina${out.length + 1}.png`, { type: 'image/png' }));
+      top = end;
+    }
+  }
+  return out;
+}
+
+// Tela "Pesquisar música": escolhe a música e traz a cifra por PDF, print ou texto copiado.
+function searchSong(el) {
+  const d = h('dialog', { class: 'song-dialog song-form' });
+  d.onclose = () => d.remove();
+  const q = h('input', { type: 'search', placeholder: 'Nome da música ou do ministério', enterkeyhint: 'search' });
+  const body = h('div', { class: 'web-box' });
+  const link = (label, url, cls = 'option') => h('button', { type: 'button', class: cls, onclick: () => openWeb(url) }, label);
+  const google = words => 'https://www.google.com/search?q=' + encodeURIComponent(words);
+  const everywhere = words => [h('small', {}, 'Na internet toda:'),
+    h('div', { class: 'row' }, link('PDF de cifra', google(`cifra ${words} filetype:pdf`), ''), link('Partitura', google(`partitura ${words} filetype:pdf`), ''), link('Outros sites', google(`cifra ${words}`), ''))];
+
+  const bring = async preset => {
+    d.close();
+    await saved(await editCifra({}, null, null, preset), el);
   };
-  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search('cifra')(); } };
-  const paste = async () => {
-    let text = '';
-    try { text = await navigator.clipboard.readText(); } catch { return toast('Toque no quadro da cifra, segure e escolha Colar.'); }
-    text = cleanSheet(text);
-    if (!text) return toast('Não há nada copiado.');
-    if (area.value.trim() && !confirm('Trocar a cifra que está no quadro pela que você copiou?')) return;
-    area.value = text;
-    if (!name.value.trim() && q.value.trim()) name.value = fixName(q.value.trim());
-    toast('Cifra importada! Confira no quadro e toque em Salvar.');
-    area.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const choose = song => {
+    const info = { nome: song.nome, autor: song.autor };
+    const file = (label, accept, key, multiple) => {
+      const input = h('input', { type: 'file', accept, multiple, hidden: true, onchange: () => input.files.length &&
+        bring({ ...info, ...(key === 'foto' ? { photos: [...input.files] } : { key, file: input.files[0] }) }) });
+      return h('label', { class: 'btn option' }, h('span', {}, label), input);
+    };
+    body.replaceChildren(
+      h('button', { type: 'button', onclick: () => list(last) }, '‹ Voltar à lista'),
+      h('h3', {}, song.nome), h('small', {}, song.autor),
+      h('b', {}, '1. Abra a cifra'),
+      link('🖨️ Abrir a versão para imprimir', song.url + 'imprimir.html'),
+      link('Abrir a página normal', song.url, 'ghost'),
+      h('b', {}, '2. Traga para o app'),
+      file('📄 Importar PDF', 'application/pdf,.pdf', 'pdf'),
+      file('📷 Importar prints', 'image/*', 'foto', true),
+      h('button', { type: 'button', class: 'option', onclick: async () => {
+        let text = '';
+        try { text = cleanSheet(await navigator.clipboard.readText()); } catch { return toast('Não consegui ler o que foi copiado. Use o PDF ou os prints.'); }
+        if (!text) return toast('Não há nada copiado.');
+        bring({ ...info, text });
+      } }, '📋 Importar texto copiado'),
+      file('🎼 Importar partitura (PDF)', 'application/pdf,.pdf', 'partitura'),
+      h('details', {}, h('summary', {}, 'Como salvar o PDF no iPhone'),
+        h('small', {}, 'Na cifra aberta, toque em Compartilhar, depois em Imprimir. Na tela de impressão, toque de novo em Compartilhar e em "Salvar em Arquivos". Volte aqui e toque em Importar PDF.')),
+      ...everywhere(`${song.nome} ${song.autor}`));
   };
-  return h('div', { class: 'web-box' }, q,
-    h('div', { class: 'row' },
-      h('button', { type: 'button', onclick: search('site:cifraclub.com.br') }, '🔍 Cifra Club'),
-      h('button', { type: 'button', onclick: search('cifra') }, '🔍 Todos os sites')),
-    h('small', {}, 'Abra a cifra, selecione o texto, toque em Copiar, volte aqui e toque no botão abaixo.'),
-    h('button', { type: 'button', class: 'option', onclick: paste }, '📋 Importar a cifra copiada'));
+  let last = [], asked = 0;
+  const list = songs => {
+    last = songs;
+    body.replaceChildren(...songs.map(s => h('button', { type: 'button', class: 'found', onclick: () => choose(s) }, h('span', {}, h('b', {}, s.nome), h('small', {}, s.autor)), h('em', {}, 'Importar'))),
+      ...(songs.length ? [] : [h('small', {}, 'Não achei no Cifra Club.')]), ...everywhere(q.value.trim()));
+  };
+  const search = async () => {
+    const words = q.value.trim(), n = ++asked;
+    if (words.length < 2) return body.replaceChildren();
+    try { const songs = await findSongs(words); if (n === asked) list(songs); }
+    catch (e) {
+      console.error(e);
+      if (n === asked) body.replaceChildren(h('small', {}, 'A busca não respondeu. Confira a internet.'), ...everywhere(words));
+    }
+  };
+  let timer = 0;
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 400); };
+  d.append(h('h2', {}, 'Pesquisar música'), q, body, h('div', { class: 'row actions-bar' }, h('button', { type: 'button', onclick: () => d.close() }, 'Fechar')));
+  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); search(); } };
+  document.body.append(d);
+  d.showModal();
+  q.focus();
 }
 const cleanSheet = text => text.replace(/\r/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
 
@@ -4491,6 +4580,8 @@ TABS.repertorio = {
     const grid = h('div', { class: 'people' },
       h('button', { class: 'person new-song', onclick: async () => saved(await editCifra({}), el) },
         h('span', { class: 'plus' }, '+'), h('b', {}, 'Nova'), h('small', {}, 'música')),
+      h('button', { class: 'person new-song find-song', onclick: () => searchSong(el) },
+        h('span', { class: 'plus' }, '🔍'), h('b', {}, 'Pesquisar'), h('small', {}, 'na web')),
       cards.map(g => h('button', { class: 'person artist', title: g.name, onclick: () => open(g.key) },
         cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
     const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Todas as músicas');

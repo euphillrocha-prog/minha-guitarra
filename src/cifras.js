@@ -9,14 +9,18 @@ async function editCifra(c, removeAsk) {
   const v = await formDialog(c.id ? 'Editar cifra' : 'Nova cifra', [
     { k: 'nome', label: 'Nome da música', value: c.nome, required: true },
     { k: 'texto', label: 'Cifra (acordes na linha de cima da letra)', type: 'textarea', mono: true, value: c.texto ?? '', hint: 'G            D\nAqui vai a sua letra' },
-    { k: 'musicaId', label: 'Música do repertório para tocar junto', type: 'select', value: c.musicaId ?? '', options: [['', 'Nenhuma'], ...songs.map(s => [s.id, s.nome])] },
+    { k: 'mp3', label: 'Enviar o MP3 ou WAV desta música', type: 'file', accept: AUDIO_TYPES },
+    { k: 'musicaId', label: 'Ou usar um áudio já enviado', type: 'select', value: c.musicaId ?? '', options: [['', 'Nenhum'], ...songs.map(s => [s.id, s.nome])] },
     { k: 'tom', label: 'Tom original (ex.: G ou Am). Vazio = o app sugere', value: c.tom },
     { k: 'bpm', label: 'BPM', type: 'number', value: c.bpm || 80, min: 20 },
     { k: 'compassos', label: 'Quantos compassos (só para rolar sem música)', type: 'number', value: c.compassos || 64, min: 1 },
     { k: 'tempos', label: 'Compasso', type: 'select', value: c.tempos || '4', options: [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']] },
   ], removeAsk);
   if (!v) return null;
-  if (v.apagar) { await DB.del('cifras', c.id); return v; }
+  if (v.apagar) { await removeEntry(c); return v; }
+  const { mp3 } = v;
+  delete v.mp3;
+  if (mp3) v.musicaId = (await addSong(mp3, v.nome)).id;
   // ao mudar a letra ou a música, as marcações de tempo antigas deixam de valer
   const same = v.texto === (c.texto ?? '').trim() && v.musicaId === (c.musicaId ?? '');
   const next = { ...c, ...v, id: c.id || uid(), marcas: same ? c.marcas : [], bpmMusica: v.musicaId === (c.musicaId ?? '') ? c.bpmMusica : 0 };
@@ -24,38 +28,17 @@ async function editCifra(c, removeAsk) {
   return next;
 }
 
-TABS.cifras = {
-  async render(el) {
-    const items = (await DB.all('cifras')).sort(byName);
-    const input = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, onchange: async () => {
-      const file = input.files[0];
-      if (!file) return;
-      let texto = '';
-      if (isPdf(file)) {
-        toast('Lendo a cifra…');
-        try { texto = await pdfToText(file); } catch (e) { console.error(e); }
-      }
-      const c = { id: uid(), nome: fixName(file.name.replace(/\.[^.]+$/, '')), file, texto, tom: findKeyInText(texto), bpm: '80', compassos: '64', tempos: '4' };
-      await DB.put('cifras', c);
-      await this.render(el);
-      openViewer(c);
-    } });
-    const list = h('div');
-    const draw = q => list.replaceChildren(...items.filter(c => c.nome.toLowerCase().includes(q.toLowerCase())).map(c =>
-      listRow(c.nome, () => openViewer(c), async () => { if (await editCifra(c, `Apagar "${c.nome}"?`)) this.render(el); })));
-    draw('');
-    el.replaceChildren(h('h2', {}, 'Cifras e partituras'),
-      h('div', { class: 'row card' },
-        h('label', { class: 'btn primary' }, '+ Enviar PDF ou foto', input),
-        h('button', { onclick: async () => {
-          const c = await editCifra({});
-          if (c) { await this.render(el); openViewer(c); }
-        } }, '+ Colar cifra'),
-        h('input', { type: 'search', placeholder: 'Buscar…', oninput: e => draw(e.target.value) })),
-      items.length ? list : h('p', { class: 'mute' }, 'Nenhuma cifra ainda. Envie um PDF ou cole o texto de uma.'));
-  },
-  leave() { closeViewer(); },
-};
+// PDF ou foto viram uma cifra nova (ou a cifra de um áudio que já estava no repertório)
+async function addSheetFile(file, song) {
+  let texto = '';
+  if (isPdf(file)) {
+    toast('Lendo a cifra…');
+    try { texto = await pdfToText(file); } catch (e) { console.error(e); }
+  }
+  const c = { id: uid(), nome: song?.nome || fixName(file.name.replace(/\.[^.]+$/, '')), musicaId: song?.id, file, texto, tom: findKeyInText(texto), bpm: '80', compassos: '64', tempos: '4' };
+  await DB.put('cifras', c);
+  return c;
+}
 
 let closeViewer = () => {};
 
@@ -495,7 +478,7 @@ async function openViewer(c) {
     lock?.release().catch(() => {});
     if (url) URL.revokeObjectURL(url);
     closeViewer = () => {};
-    if (window.current === 'cifras') TABS.cifras.render($('#tab-cifras'));
+    if (window.current === 'repertorio') TABS.repertorio.render($('#tab-repertorio'));
   };
 
   await draw();

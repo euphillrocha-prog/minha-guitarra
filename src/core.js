@@ -107,8 +107,9 @@ function formDialog(title, fields, removeAsk) {
       if (f.mono) { i.className = 'mono'; i.wrap = 'off'; i.spellcheck = false; }
       if (f.hint) i.placeholder = f.hint;
       if (f.required) i.required = true;
+      if (f.accept) i.accept = f.accept;
       if (f.type === 'number') { i.min = f.min || 0; i.step = 'any'; }
-      i.value = f.value ?? '';
+      if (f.type !== 'file') i.value = f.value ?? '';
       inputs[f.k] = i;
       return h('label', { class: 'field' }, f.label, i);
     });
@@ -123,7 +124,7 @@ function formDialog(title, fields, removeAsk) {
     d.append(form);
     d.onclose = () => {
       d.remove();
-      resolve(removed ? { apagar: true } : ok ? Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])) : null);
+      resolve(removed ? { apagar: true } : ok ? Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === 'file' ? i.files[0] : i.value.trim()])) : null);
     };
     document.body.append(d);
     d.showModal();

@@ -235,3 +235,6 @@ input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{fon
 .field.tuning{margin-bottom:6px}
 .sequence-strings{font-size:14px;color:var(--mute);margin:4px 0 8px}
 .sequence-strings b{color:#f07427;white-space:pre;font-size:16px}
+.song-dialog{width:min(420px,94vw)}
+.song-dialog .play{width:100%;padding:14px;font-size:18px}
+#tab-repertorio input[type=search]{flex:1 1 100%}

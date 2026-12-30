@@ -62,35 +62,102 @@ const songFields = s => [
   { k: 'bpm', label: 'BPM', type: 'number', value: s.bpm },
 ];
 
+const AUDIO_TYPES = '.mp3,.wav,audio/mpeg,audio/wav';
+const plainName = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+async function addSong(file, nome) {
+  const song = { id: uid(), nome: nome || fixName(file.name.replace(/\.[^.]+$/, '')), file };
+  await DB.put('musicas', song);
+  return song;
+}
+
+// Apaga a cifra e o áudio dela (o áudio fica, se outra cifra também usar).
+async function removeEntry(c, song) {
+  const id = song?.id || c?.musicaId;
+  if (c) await DB.del('cifras', c.id);
+  if (!id || (await DB.all('cifras')).some(x => x.musicaId === id)) return;
+  if (Player.id === id) Player.stop();
+  await DB.del('musicas', id);
+}
+
+// Uma linha por música: a cifra (com o áudio dela) ou um áudio que ainda não tem cifra.
+async function repertoire() {
+  const sheets = await DB.all('cifras'), songs = await DB.all('musicas');
+  const used = new Set(sheets.map(c => c.musicaId));
+  // cifra e áudio enviados separados, com o mesmo nome, viram uma música só
+  for (const c of sheets.filter(c => !songs.some(s => s.id === c.musicaId))) {
+    const song = songs.find(s => !used.has(s.id) && plainName(s.nome) === plainName(c.nome));
+    if (!song) continue;
+    c.musicaId = song.id; used.add(song.id);
+    await DB.put('cifras', c);
+  }
+  const entries = [...sheets.map(c => ({ nome: c.nome, cifra: c, song: songs.find(s => s.id === c.musicaId) })),
+    ...songs.filter(s => !used.has(s.id)).map(s => ({ nome: s.nome, song: s }))];
+  return { entries: entries.sort(byName), songs: songs.sort(byName) };
+}
+
+// Música que só tem o áudio: tocar e, se quiser, pôr a cifra.
+function openSong(song, el) {
+  const d = h('dialog', { class: 'song-dialog' });
+  d.onclose = () => d.remove();
+  const done = async c => { d.close(); await TABS.repertorio.render(el); openViewer(c); };
+  const file = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, onchange: async () => {
+    if (file.files[0]) done(await addSheetFile(file.files[0], song));
+  } });
+  d.append(h('h2', {}, song.nome),
+    h('button', { class: 'go play', onclick: () => Player.play(song) }, '▶ Tocar / pausar'),
+    h('p', { class: 'mute' }, 'Esta música ainda não tem cifra.'),
+    h('div', { class: 'row' },
+      h('label', { class: 'btn' }, '+ PDF ou foto', file),
+      h('button', { onclick: async () => {
+        d.close();
+        const c = await editCifra({ nome: song.nome, musicaId: song.id });
+        if (c) done(c);
+      } }, '+ Colar cifra'),
+      h('button', { class: 'ghost', onclick: () => d.close() }, 'Fechar')));
+  document.body.append(d);
+  d.showModal();
+}
+
 TABS.repertorio = {
   async render(el) {
-    const items = (await DB.all('musicas')).sort(byName);
-    Player.list = items;
-    const input = h('input', { type: 'file', accept: '.mp3,.wav,audio/mpeg,audio/wav', multiple: true, hidden: true, onchange: async () => {
-      let n = 0;
-      for (const file of input.files) {
-        await DB.put('musicas', { id: uid(), nome: fixName(file.name.replace(/\.[^.]+$/, '')), file });
-        n++;
-      }
+    const { entries, songs } = await repertoire();
+    Player.list = songs;
+    const sheet = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, onchange: async () => {
+      if (!sheet.files[0]) return;
+      const c = await addSheetFile(sheet.files[0]);
+      await this.render(el);
+      openViewer(c);
+    } });
+    const audio = h('input', { type: 'file', accept: AUDIO_TYPES, multiple: true, hidden: true, onchange: async () => {
+      const n = audio.files.length;
+      for (const file of audio.files) await addSong(file);
       await this.render(el);
       toast(n === 1 ? 'Música adicionada.' : `${n} músicas adicionadas.`);
     } });
     const list = h('div');
+    const row = e => listRow(e.nome, () => (e.cifra ? openViewer(e.cifra) : openSong(e.song, el)), async () => {
+      if (e.cifra) { if (await editCifra(e.cifra, `Apagar "${e.nome}"? A cifra e o áudio serão apagados.`)) this.render(el); return; }
+      const v = await formDialog('Editar música', songFields(e.song), `Apagar "${e.nome}"?`);
+      if (!v) return;
+      if (v.apagar) await removeEntry(null, e.song); else await DB.put('musicas', { ...e.song, ...v });
+      this.render(el);
+    }, e.song ? { 'data-song': e.song.id } : {});
     const draw = q => {
-      list.replaceChildren(...items.filter(s => (s.nome + ' ' + (s.artista || '')).toLowerCase().includes(q.toLowerCase())).map(s =>
-        listRow(s.nome, () => Player.play(s), async () => {
-          const v = await formDialog('Editar música', songFields(s), `Apagar "${s.nome}"?`);
-          if (!v) return;
-          if (v.apagar) { if (Player.id === s.id) Player.stop(); await DB.del('musicas', s.id); } else await DB.put('musicas', { ...s, ...v });
-          this.render(el);
-        }, { 'data-song': s.id })));
+      list.replaceChildren(...entries.filter(e => plainName(e.nome + ' ' + (e.song?.artista || '')).includes(plainName(q))).map(row));
       Player.mark();
     };
     el.replaceChildren(h('h2', {}, 'Repertório'),
       h('div', { class: 'row card' },
-        h('label', { class: 'btn primary' }, '+ Enviar MP3 ou WAV', input),
+        h('label', { class: 'btn primary' }, '+ PDF ou foto', sheet),
+        h('button', { onclick: async () => {
+          const c = await editCifra({});
+          if (c) { await this.render(el); openViewer(c); }
+        } }, '+ Colar cifra'),
+        h('label', { class: 'btn' }, '+ MP3 ou WAV', audio),
         h('input', { type: 'search', placeholder: 'Buscar…', oninput: e => draw(e.target.value) })),
-      items.length ? list : h('p', { class: 'mute' }, 'Nenhuma música ainda.'));
+      entries.length ? list : h('p', { class: 'mute' }, 'Nenhuma música ainda. Envie um PDF, cole uma cifra ou envie um MP3.'));
     draw('');
   },
+  leave() { closeViewer(); },
 };

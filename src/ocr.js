@@ -14,6 +14,11 @@ async function cleanPhoto(file) {
   ctx.drawImage(img, 0, 0, W, H);
   const data = ctx.getImageData(0, 0, W, H), px = data.data;
   const gray = new Uint8Array(W * H), sum = new Float64Array((W + 1) * (H + 1));
+  // print de tela com fundo escuro: inverte, para virar tinta escura no papel claro
+  let light = 0;
+  for (let i = 0; i < W * H; i += 16) light += px[i * 4] * 0.3 + px[i * 4 + 1] * 0.6 + px[i * 4 + 2] * 0.1 > 110 ? 1 : 0;
+  const invert = light < W * H / 16 * 0.4;
+  if (invert) for (let i = 0; i < W * H * 4; i += 4) { px[i] = 255 - px[i]; px[i + 1] = 255 - px[i + 1]; px[i + 2] = 255 - px[i + 2]; }
   for (let y = 0; y < H; y++) {
     let row = 0;
     for (let x = 0; x < W; x++) {
@@ -23,6 +28,17 @@ async function cleanPhoto(file) {
     }
   }
   // preto é o que está bem mais escuro que a vizinhança (assim a sombra não vira mancha)
+  const levels = new Uint32Array(32);
+  for (let i = 0; i < W * H; i++) levels[gray[i] >> 3]++;
+  const screenshot = Math.max(...levels) > W * H * 0.55; // um fundo de uma cor só
+  if (screenshot) {
+    for (let i = 0; i < W * H; i++) {
+      px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = gray[i]; px[i * 4 + 3] = 255;
+    }
+    eraseButtons(px, W, H);
+    ctx.putImageData(data, 0, 0);
+    return canvas;
+  }
   const r = Math.round(W / 60), dark = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
@@ -47,6 +63,30 @@ async function cleanPhoto(file) {
   c2.fillStyle = '#fff'; c2.fillRect(0, 0, W, H);
   c2.translate(W / 2, H / 2); c2.rotate(-best * Math.PI / 180); c2.drawImage(canvas, -W / 2, -H / 2);
   return straight;
+}
+
+// Botão flutuante no print (o "play" do Cifra Club): mancha grande e cheia no canto direito.
+function eraseButtons(px, W, H) {
+  const seen = new Uint8Array(W * H), from = Math.round(W * 0.82), min = W * 0.028;
+  for (let y = 0; y < H; y++) for (let x = from; x < W; x++) {
+    if (seen[y * W + x] || px[(y * W + x) * 4] >= 160) continue;
+    const spots = [y * W + x];
+    let x0 = x, x1 = x, y0 = y, y1 = y;
+    seen[y * W + x] = 1;
+    for (let n = 0; n < spots.length; n++) {
+      const i = spots[n], cx = i % W, cy = (i - cx) / W;
+      x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+      for (const j of [cx > 0 ? i - 1 : i, cx < W - 1 ? i + 1 : i, i - W, i + W]) {
+        if (j >= 0 && j < W * H && !seen[j] && px[j * 4] < 160) { seen[j] = 1; spots.push(j); }
+      }
+    }
+    const w = x1 - x0 + 1, hh = y1 - y0 + 1;
+    if (w > min && hh > min && spots.length > w * hh * 0.4) {
+      for (let cy = Math.max(0, y0 - 4); cy <= Math.min(H - 1, y1 + 4); cy++) for (let cx = Math.max(0, x0 - 4); cx <= Math.min(W - 1, x1 + 4); cx++) {
+        const i = (cy * W + cx) * 4; px[i] = px[i + 1] = px[i + 2] = 255;
+      }
+    }
+  }
 }
 
 function loadScript(src) {
@@ -75,9 +115,86 @@ async function readWords(canvas, mode = '3') {
   return words;
 }
 
+// Cifra: separa as linhas de texto pela tinta e lê uma de cada vez (acorde solto não se perde).
+async function readLines(canvas, progress) {
+  const W = canvas.width, H = canvas.height, data = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const ink = y => { let n = 0; for (let x = 0; x < W; x++) if (data[(y * W + x) * 4] < 128) n++; return n; };
+  const rows = [];
+  for (let y = 0, start = -1; y <= H; y++) {
+    const on = y < H && ink(y) > 1 && ink(y) < W * 0.6;
+    if (on && start < 0) start = y;
+    else if (!on && start >= 0) { if (y - start > 8 && y - start < H / 8) rows.push({ y0: start, y1: y }); start = -1; }
+  }
+  const words = [];
+  for (const [i, row] of rows.entries()) {
+    if (!(i % 10)) progress(Math.round(i / rows.length * 100));
+    const height = row.y1 - row.y0, pad = Math.round(height * 0.5);
+    // cada grupo de letras é lido com o seu lugar; espaços grandes separam os grupos
+    const used = [];
+    for (let x = 0; x < W; x++) {
+      let n = 0;
+      for (let y = row.y0; y < row.y1; y++) if (data[(y * W + x) * 4] < 128) n++;
+      if (!n) continue;
+      const last = used[used.length - 1];
+      if (last && x - last.x1 <= height * 0.9) last.x1 = x; else used.push({ x0: x, x1: x });
+    }
+    const line = { x0: used[0]?.x0 || 0, x1: used[used.length - 1]?.x1 || 0, y0: row.y0, y1: row.y1 };
+    for (const part of used) {
+      const width = part.x1 - part.x0 + 1;
+      if (width < 4) continue;
+      const read = async (target, mode = '7') => {
+        const k = Math.max(1, target / height);
+        const crop = h('canvas', { width: Math.round((width + pad * 2) * k), height: Math.round((height + pad * 2) * k) }), ctx = crop.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, crop.width, crop.height);
+        ctx.drawImage(canvas, part.x0, row.y0, width, height, pad * k, pad * k, width * k, height * k);
+        return (await readWords(crop, mode))
+          .filter(w => /[\p{L}\p{N}|%-]/u.test(w.str)) // setinhas e sujeira
+          .map(w => ({ str: w.str, x0: part.x0 + w.x0 / k - pad, x1: part.x0 + w.x1 / k - pad, y0: row.y0, y1: row.y1, line }));
+      };
+      let found = await read(64);
+      // pedaço curto (um acorde): lê em três tamanhos e fica com o que mais se repete
+      if (width < height * 6) {
+        const tries = [found, await read(44), await read(96)];
+        const text = t => t.map(w => fixChord(w.str)).join(' ');
+        const points = t => (t.length ? tries.filter(o => text(o) === text(t)).length * 2 + (t.every(w => isChord(fixChord(w.str))) ? 1 : 0) : 0);
+        found = tries.reduce((best, t) => (points(t) > points(best) ? t : best));
+      }
+      if (!found.length) found = await read(64, '8');
+      if (!found.length) found = await read(96, '13');
+      words.push(...found);
+    }
+  }
+  return words;
+}
+
+// Prints seguidos repetem um pedaço: tira do começo de um o que já veio no fim do anterior.
+function joinPages(texts) {
+  const flat = l => l.replace(/\s+/g, '').toLowerCase();
+  // linhas quase iguais (a leitura pode trocar uma letra ou perder uma palavra)
+  const pairs = t => new Set([...t].map((c, i) => c + (t[i + 1] || '')));
+  const alike = (a, b) => { if (a === b) return true; const x = pairs(a), y = pairs(b); return 2 * [...x].filter(v => y.has(v)).length / (x.size + y.size) > 0.75; };
+  let all = [];
+  for (const text of texts.filter(Boolean)) {
+    const lines = text.split('\n');
+    const tail = all.map(flat).filter(Boolean), head = lines.map((l, i) => [flat(l), i]).filter(x => x[0]);
+    let cut = 0;
+    for (let skip = 0; skip <= 2 && !cut; skip++) {
+      for (let n = Math.min(14, head.length - skip, tail.length); n >= 2; n--) {
+        const same = head.slice(skip, skip + n).filter((x, i) => alike(x[0], tail[tail.length - n + i])).length;
+        if (same >= n * 0.8) { cut = head[skip + n - 1][1] + 1; break; }
+      }
+    }
+    all = all.concat(all.length ? [''] : [], lines.slice(cut));
+  }
+  return all.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // Erros típicos da leitura de acordes: a barra vira I/l/|, o sustenido vira H, it, f ou t.
 function fixChord(token) {
-  return token.replace(/^([A-G](?:#|b)?(?:m|7M|maj7|sus4?|add)?\d{0,2})[\/Il|1!]([A-G])(#|b|H|it|f|t|tt|ff)?$/,
+  return token.replace(/^6(?=$|m|7|\/)/, 'G')
+    .replace(/^([A-G][#b]?)\/7?(?=sus)/, '$17').replace(/^([A-G][#b]?)7\/(?=sus)/, '$17')
+    .replace(/^([A-G][#b]?)\/7?$/, '$17').replace(/^([A-G][#b]?m7)\/7$/, '$1').replace(/^([A-G])[tH#]{1,2}[o°º]$/, '$1#º').replace(/^Cc$/, 'C')
+    .replace(/^([A-G](?:#|b)?(?:m|7M|maj7|sus4?|add)?\d{0,2})[\/Il|1!]([A-G])(#|b|H|it|f|t|tt|ff)?$/,
     (_, chord, bass, sign) => `${chord}/${bass}${sign ? (sign === 'b' ? 'b' : '#') : ''}`)
     .replace(/^([A-G])(H|tt)(m?\d*)$/, '$1#$3');
 }
@@ -92,7 +209,7 @@ function wordsToText(words, width) {
   const rows = new Map();
   for (const w of words) rows.set(w.line, [...(rows.get(w.line) || []), w]);
   for (const row of rows.values()) {
-    if (row.filter(w => isChord(fixChord(w.str))).length >= row.length * 0.7) row.forEach(w => (w.str = fixChord(w.str)));
+    if (row.filter(w => isChord(fixChord(w.str))).length >= row.length * 0.6) row.forEach(w => (w.str = fixChord(w.str)));
   }
   const items = words.map(w => ({ str: w.str.replace(/[‘’´`]/g, "'"), x: w.x0, y: -(w.line.y0 + w.line.y1) / 2, w: w.x1 - w.x0, size, font: 'sans-serif' }));
   const measure = h('canvas').getContext('2d'), out = [];
@@ -161,7 +278,7 @@ async function readPhotos(files, progress) {
   const texts = [];
   for (const [i, p] of pages.entries()) {
     progress(`Lendo a cifra (${i + 1} de ${pages.length})…`);
-    texts.push(wordsToText(await readWords(p.canvas), p.canvas.width));
+    texts.push(wordsToText(await readLines(p.canvas, n => progress(`Lendo a cifra (${i + 1} de ${pages.length}): ${n}%`)), p.canvas.width));
   }
-  return { score: false, text: texts.filter(Boolean).join('\n\n') };
+  return { score: false, text: joinPages(texts) };
 }

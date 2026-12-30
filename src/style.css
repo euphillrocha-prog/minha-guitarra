@@ -263,3 +263,8 @@ input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{fon
 .score-hint{color:#f07427}
 .check{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .check input{width:22px;height:22px;flex:none}
+#viewer .bpm-row{border:0;flex-wrap:nowrap;justify-content:space-between;padding:4px 10px}
+.bpm-row button{min-width:44px;min-height:44px}
+.bpm-row label{display:flex;align-items:center;gap:6px;font-weight:700}
+.bpm-row input{width:74px;text-align:center;font-size:18px;font-weight:700;padding:8px 4px}
+.bpm-row .tap{flex:1;max-width:190px;touch-action:manipulation;user-select:none;-webkit-user-select:none}

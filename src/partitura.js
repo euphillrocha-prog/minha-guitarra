@@ -204,7 +204,6 @@ async function openScore(c) {
   const info = h('span', { class: 'mute' });
   const hint = h('div', { class: 'bar score-hint', hidden: true }, 'Toque num compasso para pôr ou tirar um símbolo.');
   const playBtn = h('button', { class: 'primary' }, '▶');
-  const bpmLabel = h('b', {}, '');
 
   const badges = () => cells.forEach((cell, i) => {
     const x = c.simbolos[i] || {};
@@ -217,7 +216,7 @@ async function openScore(c) {
     const cell = cells[order[at]];
     info.textContent = cell ? `Compasso ${order[at] + 1} de ${list.length}` : '';
     playBtn.textContent = playing ? '⏸' : '▶';
-    bpmLabel.textContent = `${bpm()} BPM`;
+    tempo.show(bpm());
     if (!cell) return;
     cell.classList.add('now');
     if (scroll) pages.scrollTo({ top: Math.max(0, cell.parentElement.offsetTop - pages.offsetTop - pages.clientHeight * 0.25), behavior: 'smooth' });
@@ -300,7 +299,8 @@ async function openScore(c) {
   };
 
   const setZoom = d => { zoom = Math.min(2.2, Math.max(0.6, zoom + d)); localStorage.setItem('zoomPartitura', zoom); if (list.length) layout(); };
-  const setBpm = d => { c.bpm = String(Math.min(300, Math.max(20, bpm() + d))); save(); show(false); if (playing && !counting) clicks(); };
+  const setBpm = v => { c.bpm = String(Math.min(300, Math.max(20, Math.round(v)))); save(); show(false); if (playing && !counting) clicks(); };
+  const tempo = bpmRow(setBpm, d => setBpm(bpm() + d), tapper(setBpm));
   const markBtn = h('button', { onclick: () => { stop(); marking = !marking; markBtn.classList.toggle('on', marking); hint.hidden = !marking; } }, '🔁 Símbolos');
   const metroBtn = h('button', { onclick: () => { wakeAudio(); metro = !metro; metroBtn.classList.toggle('on', metro); if (metro || !playing) clicks(); else Metro.stop(); } }, '⏱ Cliques');
   const viewer = h('div', { id: 'viewer' },
@@ -311,9 +311,9 @@ async function openScore(c) {
       h('button', { onclick: async () => { stop(); const next2 = await editCifra(c); if (next2) openViewer(next2); } }, '✏️')),
     hint, pages,
     h('div', { class: 'bar controls' }, playBtn, h('button', { onclick: () => { stop(); at = 0; pages.scrollTop = 0; show(false); } }, '⏮'), info),
+    tempo.el,
     h('div', { class: 'bar tools' },
       h('button', { onclick: () => setZoom(-0.15) }, 'A−'), h('button', { onclick: () => setZoom(0.15) }, 'A+'),
-      h('button', { onclick: () => setBpm(-2) }, '−'), bpmLabel, h('button', { onclick: () => setBpm(2) }, '+'),
       metroBtn),
     count);
   document.body.append(viewer);

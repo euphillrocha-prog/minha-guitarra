@@ -98,6 +98,39 @@ const musicaIdOf = (c, song) => !!(c.musicaId || song);
 
 let closeViewer = () => {};
 
+// Toque no ritmo: a partir do 3º toque devolve o BPM; uma pausa de 2 s recomeça.
+function tapper(done) {
+  let taps = [];
+  return () => {
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+    taps = [...taps.slice(-5), now];
+    if (taps.length >= 3) done(60000 * (taps.length - 1) / (now - taps[0]));
+    return taps.length;
+  };
+}
+
+// Linha de BPM sempre à vista: − / escrever / + e o botão de tap tempo.
+function bpmRow(set, step, tap) {
+  const input = h('input', { type: 'number', inputmode: 'numeric', min: 20, max: 300, 'aria-label': 'BPM',
+    onfocus: () => input.select(), onchange: () => (+input.value ? set(+input.value) : null),
+    onkeydown: e => { if (e.key === 'Enter') input.blur(); } });
+  let timer = 0;
+  const button = h('button', { class: 'tap', onclick: () => {
+    wakeAudio();
+    const n = tap();
+    button.textContent = n < 3 ? `👆 Mais ${3 - n}…` : '👆 Tap tempo';
+    clearTimeout(timer);
+    timer = setTimeout(() => (button.textContent = '👆 Tap tempo'), 2000);
+  } }, '👆 Tap tempo');
+  const el = h('div', { class: 'bar bpm-row' },
+    h('button', { title: 'Mais devagar', onclick: () => step(-1) }, '−'),
+    h('label', {}, 'BPM', input),
+    h('button', { title: 'Mais rápido', onclick: () => step(1) }, '+'),
+    button);
+  return { el, show: v => { if (document.activeElement !== input) input.value = v; } };
+}
+
 async function openViewer(c) {
   if (c.partitura) return openScore(c);
   closeViewer();
@@ -412,18 +445,12 @@ async function openViewer(c) {
     if (openPanel === 'metro') renderMetro();
   }
 
-  let taps = [];
-  const tapTempo = () => {
-    const now = performance.now();
-    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
-    taps = [...taps.slice(-5), now];
-    if (taps.length < 3) return;
-    const value = 60000 * (taps.length - 1) / (now - taps[0]);
+  const tapTempo = tapper(value => {
     // com música, tocar no ritmo ensina ao app o andamento dela
-    if (song) { c.bpmMusica = limit(value / audio.playbackRate); c.bpm = String(c.bpmMusica); save(); applyRate(); refreshTools(); renderPanel(); }
+    if (song) { c.bpmMusica = limit(value / audio.playbackRate); c.bpm = String(c.bpmMusica); save(); applyRate(); refreshTools(); if (openPanel === 'metro') renderPanel(); }
     else setBpm(value);
     if (metro) startMetro(); // o primeiro tempo cai junto com o toque
-  };
+  });
 
   function renderMetro() {
     const cfg = Metro.cfg, total = tempos();
@@ -464,7 +491,7 @@ async function openViewer(c) {
 
   // ----- botões de tom, BPM e metrônomo, sempre à mão -----
   const keyBtn = h('button', { class: 'value', title: 'Voltar ao tom original', onclick: () => changeKey(-shift) });
-  const bpmBtn = h('button', { class: 'value', title: 'Opções de BPM', onclick: () => togglePanel('metro') });
+  const tempo = bpmRow(setBpm, d => setBpm(bpm() + d), tapTempo);
   const metroBtn = h('button', { class: 'named', title: 'Ligar ou desligar o metrônomo', onclick: () => { wakeAudio(); setMetro(!metro); } }, h('span', {}, '⏱'), h('small', {}, 'Ligar'));
   const changeKey = d => {
     shift = (shift + d) % 12; c.transp = shift; save(); refreshTools(); draw();
@@ -472,13 +499,12 @@ async function openViewer(c) {
   };
   function refreshTools() {
     keyBtn.replaceChildren(h('small', {}, 'TOM'), shifted(key()) || (shift > 0 ? '+' + shift : String(shift)));
-    bpmBtn.replaceChildren(h('small', {}, 'BPM'), String(bpm()));
+    tempo.show(bpm());
     metroBtn.classList.toggle('on', metro);
     metroBtn.lastChild.textContent = metro ? 'Parar' : 'Ligar';
   }
   const tools = h('div', { class: 'bar tools' },
     h('div', { class: 'group' }, h('button', { title: 'Meio tom abaixo', onclick: () => changeKey(-1) }, '−'), keyBtn, h('button', { title: 'Meio tom acima', onclick: () => changeKey(1) }, '+')),
-    h('div', { class: 'group' }, h('button', { title: 'Mais devagar', onclick: () => setBpm(bpm() - 2) }, '−'), bpmBtn, h('button', { title: 'Mais rápido', onclick: () => setBpm(bpm() + 2) }, '+')),
     metroBtn,
     h('button', { class: 'named', title: 'Opções do metrônomo', onclick: () => togglePanel('metro') }, h('span', {}, '☰'), h('small', {}, 'Cliques')));
 
@@ -519,6 +545,7 @@ async function openViewer(c) {
     h('div', { class: 'bar controls' }, playBtn,
       h('button', { onclick: () => { stopRoll(); beat = 0; if (song && Player.id === song.id) audio.currentTime = 0; pages.scrollTop = 0; touched = 0; update(); } }, '⏮'),
       seek, info),
+    tempo.el,
     tools,
     count);
   document.body.append(viewer);

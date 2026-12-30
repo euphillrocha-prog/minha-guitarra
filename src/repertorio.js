@@ -56,14 +56,7 @@ const Player = {
 };
 
 
-const AUDIO_TYPES = '.mp3,.wav,audio/mpeg,audio/wav';
 const plainName = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-
-async function addSong(file, nome) {
-  const song = { id: uid(), nome: nome || fixName(file.name.replace(/\.[^.]+$/, '')), file };
-  await DB.put('musicas', song);
-  return song;
-}
 
 // Apaga a cifra e o áudio dela (o áudio fica, se outra cifra também usar).
 async function removeEntry(c, song) {
@@ -148,7 +141,7 @@ TABS.repertorio = {
         const ask = `Apagar "${e.nome}"?${e.cifra && e.song ? ' A cifra e o áudio serão apagados.' : ''}`;
         await saved(await editCifra(e.cifra || {}, ask, e.cifra ? undefined : e.song), el, false);
       }, e.song ? { 'data-song': e.song.id } : {});
-      const kind = [e.cifra && (e.cifra.partitura ? 'Partitura' : 'Cifra'), e.song && 'Áudio'].filter(Boolean).join(' · ');
+      const kind = [e.cifra && (e.cifra.partitura ? 'Partitura' : 'Cifra'), e.cifra?.youtube ? 'YouTube' : e.song && 'Áudio'].filter(Boolean).join(' · ');
       line.querySelector('.name').append(h('small', {}, [who, kind].filter(Boolean).join(' • ')));
       line.prepend(cover(who || NO_AUTHOR, photos.get(plainName(who)), 'thumb'));
       return line;

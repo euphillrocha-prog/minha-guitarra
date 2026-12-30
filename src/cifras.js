@@ -4,7 +4,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'embutido'; // o worker já vai dentro 
 const chordsOf = text => parseSheet(text || '').flatMap(b => (b.chords || []).filter(c => c.chord).map(c => bare(c.text)));
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 
-// Cadastro da música: nome e, dentro dele, áudio, foto, PDF e cifra escrita (um ou mais).
+// Cadastro da música: nome e, dentro dele, vídeo do YouTube, foto, PDF e cifra escrita (um ou mais).
 // Serve para música nova (c = {}), para editar uma cifra e para uma música que só tem o áudio (song).
 // Várias fotos viram um PDF só (uma página por foto), que a tela da cifra já sabe mostrar.
 async function photosToPdf(files) {
@@ -78,7 +78,7 @@ function editCifra(c, removeAsk, song) {
         if (!file) return;
         picked[key]?.reset();
         // foto e PDF são a mesma coisa (o arquivo da cifra): vale o último escolhido
-        if (key !== 'audio') ['pdf', 'foto', 'partitura'].forEach(k => k !== key && picked[k]?.reset());
+        ['pdf', 'foto', 'partitura'].forEach(k => k !== key && picked[k]?.reset());
         picked[key] = { file, reset: () => { delete picked[key]; input.value = ''; text.textContent = `${icon} ${label}`; el.classList.remove('on'); } };
         text.textContent = `✅ ${file.name}`;
         el.classList.add('on');
@@ -120,14 +120,16 @@ function editCifra(c, removeAsk, song) {
     const bpm = h('input', { type: 'number', min: 20, value: c.bpm || song?.bpm || '' , placeholder: '80' });
     const tempos = h('select', {}, [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']].map(([v, t]) => h('option', { value: v }, t)));
     tempos.value = c.tempos || '4';
+    const video = youtubePicker(c.youtube, name, author);
     const save = h('button', { class: 'go' }, 'Salvar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
-      const nome = name.value.trim(), texto = area.value.replace(/\s+$/, ''), autor = author.value.trim();
+      const nome = name.value.trim(), texto = area.value.replace(/\u00a0/g, ' ').replace(/\s+$/, ''), autor = author.value.trim();
       if (!nome) return toast('Dê um nome para a música.');
       let sheetFile = (picked.partitura || picked.pdf)?.file;
-      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim());
-      if (!hasSheet && !song && !picked.audio) return toast('Escolha um áudio, uma foto, um PDF ou escreva a cifra.');
+      const youtube = video.value();
+      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim() || youtube);
+      if (!hasSheet && !song) return toast('Escolha uma foto, um PDF, um vídeo ou escreva a cifra.');
       save.disabled = true;
       const shots = picked.foto?.files;
       if (shots) {
@@ -135,12 +137,7 @@ function editCifra(c, removeAsk, song) {
         catch (err) { console.error(err); save.disabled = false; return toast('Não consegui abrir uma das fotos.'); }
       }
       let musicaId = c.musicaId || song?.id || '';
-      if (picked.audio) {
-        const old = musicaId;
-        musicaId = (await addSong(picked.audio.file, nome)).id;
-        // o áudio novo toma o lugar do antigo
-        if (old && !(await DB.all('cifras')).some(x => x.id !== c.id && x.musicaId === old)) { if (Player.id === old) Player.stop(); await DB.del('musicas', old); }
-      } else if (song) await DB.put('musicas', { ...song, nome });
+      if (song) await DB.put('musicas', { ...song, nome });
       const linked = musicaId && (await DB.get('musicas', musicaId));
       if (linked && (linked.artista || '') !== autor) await DB.put('musicas', { ...linked, artista: autor });
       if (!hasSheet) { result = { soAudio: true }; return d.close(); }
@@ -168,6 +165,7 @@ function editCifra(c, removeAsk, song) {
       const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
       result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
+      if (youtube) result.youtube = youtube; else delete result.youtube;
       if (sheetFile) {
         result.file = sheetFile;
         result.partitura = !!(picked.partitura || scan?.score);
@@ -181,12 +179,13 @@ function editCifra(c, removeAsk, song) {
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
       h('div', { class: 'field' }, 'Autor ou ministério', author, suggestions),
+      part('Buscar a cifra na web', webSheet(area, name, author)),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
       part('Fotos da cifra ou partitura (na ordem das páginas; o app lê e monta)', photos()),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
-      part('Áudio da música', option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Escolher MP3 ou WAV', AUDIO_TYPES)),
+      part('Música no YouTube (toca só com internet)', video.el),
       h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
       h('label', { class: 'field' }, 'Compasso', tempos),
       h('div', { class: 'row actions-bar' }, save,
@@ -202,7 +201,6 @@ function editCifra(c, removeAsk, song) {
     d.showModal();
   });
 }
-const musicaIdOf = (c, song) => !!(c.musicaId || song);
 
 let closeViewer = () => {};
 
@@ -247,8 +245,12 @@ async function openViewer(c) {
     try { c.texto = await pdfToText(c.file); c.tom ||= findKeyInText(c.texto); await DB.put('cifras', c); }
     catch (e) { console.error(e); }
   }
-  const song = c.musicaId ? await DB.get('musicas', c.musicaId) : null;
-  const audio = Player.audio;
+  // com vídeo do YouTube, ele faz o papel da música (um áudio enviado antes continua guardado)
+  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  const song = video ? { id: 'yt:' + c.youtube.id } : c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const audio = video || Player.audio;
+  const loaded = () => !!video || Player.id === song.id;
+  const load = () => { if (!video) Player.load(song); };
   let original = !c.texto?.trim(), shift = c.transp || 0, font = +localStorage.getItem('fonte') || 16;
   let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0, marking = false;
   let raf = 0, auto = 0, part = 0, timer = 0, touched = 0, lock = null, lines = [], current = null, url, closed = false;
@@ -262,7 +264,7 @@ async function openViewer(c) {
   const marks = () => c.marcas || [];
   const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const duration = () => (song ? audio.duration || 0 : beats() * 60 / bpm());
-  const time = () => (song ? (Player.id === song.id ? audio.currentTime : 0) : beat * 60 / bpm());
+  const time = () => (song ? (loaded() ? audio.currentTime : 0) : beat * 60 / bpm());
   const save = () => DB.put('cifras', c);
   // com música: a velocidade dela acompanha o BPM escolhido (o tom não muda)
   const applyRate = () => {
@@ -309,7 +311,7 @@ async function openViewer(c) {
   }
 
   async function drawOriginal() {
-    if (!c.file) return pages.replaceChildren(h('p', {}, 'Esta cifra foi colada, não tem arquivo original.'));
+    if (!c.file) return pages.replaceChildren(h('p', {}, c.texto?.trim() ? 'Esta cifra foi colada, não tem arquivo original.' : 'Ainda sem cifra. Toque em ⚙ Ajustes > Editar para pôr a cifra.'));
     const note = !c.texto?.trim() && !c.fotos && h('p', { class: 'mute' }, 'Não achei texto para montar a cifra (foto, PDF escaneado ou partitura). Mostro o original; em ⚙ Ajustes > Editar você pode colar a cifra.');
     if (c.file.type.startsWith('image/')) {
       url ||= URL.createObjectURL(c.file);
@@ -417,7 +419,7 @@ async function openViewer(c) {
     if (song) audio.currentTime = t || 0; else beat = t * bpm() / 60;
     touched = 0; update(); follow();
   } });
-  const playing = () => (song ? Player.id === song.id && !audio.paused : rolling);
+  const playing = () => (song ? loaded() && !audio.paused : rolling);
   function update() {
     playBtn.textContent = playing() ? '⏸' : '▶';
     info.textContent = `${fmt(time())} / ${fmt(duration())}`;
@@ -458,7 +460,7 @@ async function openViewer(c) {
   const toggle = () => {
     touched = 0;
     if (song) {
-      Player.load(song);
+      load();
       applyRate();
       if (audio.paused) { audio.play().catch(() => toast('Não consegui tocar esse arquivo.')); if (metro) startMetro(); }
       else audio.pause();
@@ -491,7 +493,7 @@ async function openViewer(c) {
     pages.classList.toggle('marking', on);
     if (on) {
       nextLine = 0; c.marcas = []; save();
-      Player.load(song);
+      load();
       applyRate();
       audio.currentTime = 0; audio.play().catch(() => toast('Toque em ▶ para começar a música.'));
     }
@@ -524,18 +526,11 @@ async function openViewer(c) {
       const link = async id => { c.musicaId = id; c.marcas = []; c.bpmMusica = 0; await save(); Player.stop(); openViewer(c); };
       const sel = h('select', { onchange: () => link(sel.value) }, h('option', { value: '' }, 'Nenhuma música'), songs.map(s => h('option', { value: s.id }, s.nome)));
       sel.value = c.musicaId || '';
-      const upload = h('input', { type: 'file', accept: '.mp3,.wav,audio/mpeg,audio/wav', hidden: true, onchange: async () => {
-        const file = upload.files[0];
-        if (!file) return;
-        const s = { id: uid(), nome: fixName(file.name.replace(/\.[^.]+$/, '')), file };
-        await DB.put('musicas', s);
-        link(s.id);
-      } });
       const changeFont = d => { font = Math.min(32, Math.max(11, font + d)); localStorage.setItem('fonte', font); pages.style.fontSize = font + 'px'; };
       panel.replaceChildren(...[
         h('div', { class: 'row' }, 'Tamanho da letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
         shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
-        h('div', { class: 'row' }, sel, h('label', { class: 'btn' }, '+ Enviar música', upload)),
+        video || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
         song ? null : h('label', { class: 'row' }, 'Compassos da música (para a rolagem)',
           h('input', { type: 'number', min: 1, value: +c.compassos || 64, onchange: e => { c.compassos = String(Math.max(1, +e.target.value || 64)); save(); update(); } })),
         h('div', { class: 'row' },
@@ -583,7 +578,7 @@ async function openViewer(c) {
     panel.replaceChildren(...[
       h('div', { class: 'row' }, step(metro ? '⏹ Desligar metrônomo' : '▶ Ligar metrônomo', () => { wakeAudio(); setMetro(!metro); }), step('👆 Toque no ritmo', tapTempo)),
       h('div', { class: 'row nowrap' }, 'BPM', slider, number),
-      song ? h('p', { class: 'mute' }, c.bpmMusica ? `A música tem ${c.bpmMusica} BPM (estimado). Você está a ${Math.round(audio.playbackRate * 100)}% da velocidade.` : 'Descobrindo o BPM da música… Se não conseguir, use "Toque no ritmo".') : null,
+      song ? h('p', { class: 'mute' }, c.bpmMusica ? `A música tem ${c.bpmMusica} BPM (estimado). Você está a ${Math.round(audio.playbackRate * 100)}% da velocidade.` : video ? 'Use "Toque no ritmo" junto com o vídeo para o app saber o BPM dele.' : 'Descobrindo o BPM da música… Se não conseguir, use "Toque no ritmo".') : null,
       song && c.bpmMusica ? h('div', { class: 'row' },
         step('Velocidade original', () => setBpm(c.bpmMusica)),
         step('BPM errado: é o dobro', () => { c.bpmMusica = limit(c.bpmMusica * 2); setBpm(c.bpmMusica); }),
@@ -649,9 +644,9 @@ async function openViewer(c) {
       h('b', { class: 'title' }, c.nome),
       h('button', { onclick: () => togglePanel('improviso') }, '🎸 Improvisar'),
       h('button', { onclick: () => togglePanel('ajustes') }, '⚙ Ajustes')),
-    panel, pages, markBar,
+    panel, video?.el, pages, markBar,
     h('div', { class: 'bar controls' }, playBtn,
-      h('button', { onclick: () => { stopRoll(); beat = 0; if (song && Player.id === song.id) audio.currentTime = 0; pages.scrollTop = 0; touched = 0; update(); } }, '⏮'),
+      h('button', { onclick: () => { stopRoll(); beat = 0; if (song && loaded()) audio.currentTime = 0; pages.scrollTop = 0; touched = 0; update(); } }, '⏮'),
       seek, info),
     tempo.el,
     tools,
@@ -659,14 +654,16 @@ async function openViewer(c) {
   document.body.append(viewer);
   document.body.classList.add('viewing');
   document.addEventListener('keydown', onKey);
-  if (song) { Player.load(song); applyRate(); }
+  if (video) video.mount();
+  if (song) { load(); applyRate(); }
   refreshTools();
 
   closeViewer = () => {
     closed = true; stopRoll(); Metro.stop(); cancelAnimationFrame(raf); viewer.remove();
     document.body.classList.remove('viewing');
     document.removeEventListener('keydown', onKey);
-    if (song && Player.id === song.id) { audio.pause(); audio.playbackRate = +Player.speed.value; }
+    if (video) video.destroy();
+    else if (song && Player.id === song.id) { audio.pause(); audio.playbackRate = +Player.speed.value; }
     lock?.release().catch(() => {});
     if (url) URL.revokeObjectURL(url);
     closeViewer = () => {};
@@ -676,7 +673,7 @@ async function openViewer(c) {
   await draw();
   if (closed) return;
   // descobre sozinho o andamento da música vinculada
-  if (song && !c.bpmMusica) {
+  if (song && !video && !c.bpmMusica) {
     detectBpm(song.file).then(found => {
       if (closed || !found || c.bpmMusica) return;
       c.bpmMusica = found; c.bpm = String(found); save(); applyRate(); refreshTools();

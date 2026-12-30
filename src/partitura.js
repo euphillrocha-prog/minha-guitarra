@@ -252,7 +252,8 @@ const BADGES = { rs: '𝄆', re: '𝄇', segno: '𝄋', ds: 'D.S.', dc: 'D.C.', 
 
 async function openScore(c) {
   closeViewer();
-  const song = c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  const song = !video && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   let list = [], order = [], cells = [], at = 0, playing = false, counting = 0, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
   let zoom = +localStorage.getItem('zoomPartitura') || 1;
   const bpm = () => Math.min(300, Math.max(20, +c.bpm || 80));
@@ -354,11 +355,13 @@ async function openScore(c) {
   function stop() {
     playing = false; counting = 0; count.hidden = true; cancelAnimationFrame(raf); Metro.stop();
     if (song && Player.id === song.id) Player.audio.pause();
+    video?.pause();
     show(false);
   }
   const clicks = () => { if (metro) Metro.start(bpm, tempos, () => {}); else Metro.stop(); };
   const go = () => {
     next = performance.now() + length(); clicks();
+    if (video) { if (!at) video.currentTime = 0; video.play(); }
     if (song) { Player.load(song); if (!at) Player.audio.currentTime = 0; Player.audio.play().catch(() => toast('Não consegui tocar o áudio.')); }
     show();
   };
@@ -396,7 +399,7 @@ async function openScore(c) {
       h('b', { class: 'title' }, c.nome),
       markBtn,
       h('button', { onclick: async () => { stop(); const next2 = await editCifra(c); if (next2) openViewer(next2); } }, '✏️')),
-    hint, pages,
+    hint, video?.el, pages,
     h('div', { class: 'bar controls' }, playBtn, h('button', { onclick: () => { stop(); at = 0; pages.scrollTop = 0; show(false); } }, '⏮'), info),
     tempo.el,
     h('div', { class: 'bar tools' },
@@ -405,8 +408,9 @@ async function openScore(c) {
     count);
   document.body.append(viewer);
   document.body.classList.add('viewing');
+  video?.mount();
   closeViewer = () => {
-    closed = true; stop(); viewer.remove(); document.body.classList.remove('viewing');
+    closed = true; stop(); video?.destroy(); viewer.remove(); document.body.classList.remove('viewing');
     lock?.release().catch(() => {});
     closeViewer = () => {};
     if (window.current === 'repertorio') TABS.repertorio.render($('#tab-repertorio'));

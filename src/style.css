@@ -266,3 +266,4 @@ input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{fon
 .bpm-row label{display:flex;align-items:center;gap:6px;font-weight:700}
 .bpm-row input{width:74px;text-align:center;font-size:18px;font-weight:700;padding:8px 4px}
 .bpm-row .tap{flex:1;max-width:190px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#viewer .tools select{width:auto;min-width:0;font-size:16px}

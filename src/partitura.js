@@ -128,7 +128,7 @@ async function scoreMeasures(file, width = 2000) {
       const c = piece.getContext('2d');
       c.fillStyle = '#fff'; c.fillRect(0, 0, piece.width, piece.height);
       c.drawImage(canvas, x0, sys.top - 3, piece.width, piece.height, 0, 0, piece.width, piece.height);
-      measures.push({ canvas: piece, space: found.space, symbols: { ...(sys.repeats[i].rs && { rs: true }), ...(sys.repeats[i].re && { re: true }) }, parts: [], chords: [] });
+      measures.push({ canvas: piece, space: found.space, symbols: { ...(sys.repeats[i].rs && { rs: true }), ...(sys.repeats[i].re && { re: true }) }, parts: [], chords: [], digits: [] });
       sys.ids = sys.ids || []; sys.ids[i] = measures.length - 1;
     }));
     // palavras da partitura (D.C., D.S., Fine, Coda, casas)
@@ -144,11 +144,15 @@ async function scoreMeasures(file, width = 2000) {
         const m = measures[sys.ids[i]], left = sys.measures[i][0], top = sys.top - 3;
         m.parts.push({ str, x0: x - left, x1: x - left + item.width * viewport.scale, y0: y - size * 0.8 - top, y1: y + size * 0.15 - top });
       }
+      // números da fórmula de compasso: grandes e dentro do 1º pentagrama
+      const staff = sys.staves[0], level = (y - staff.top) / staff.space;
+      if (/^\d{1,2}$/.test(str) && size > staff.space * 3 && size < staff.space * 5 && level > 0.5 && level < 4.6)
+        measures[sys.ids[i]].digits.push({ str, x, low: level > 2 });
       const found2 = symbolFromText(item.str, above);
       if (found2) Object.assign(measures[sys.ids[i]].symbols, found2);
     }
   }
-  for (const m of measures) m.chords = chordBoxes(m);
+  for (const m of measures) { m.chords = chordBoxes(m); m.formula = timeSignature(m.digits); }
   return measures;
 }
 
@@ -171,6 +175,25 @@ function chordBoxes({ parts, space, canvas }) {
   return boxes.sort((a, b) => a.x0 - b.x0).map(b => ({ left: pct(b.x0 - pad, canvas.width), top: pct(b.y0 - pad, canvas.height),
     width: pct(b.x1 - b.x0 + 2 * pad, canvas.width), height: pct(b.y1 - b.y0 + 2 * pad, canvas.height) }));
 }
+
+// Número de cima sobre o de baixo. Há fontes (como a do hinário) que gravam cada algarismo com 1 a menos.
+function timeSignature(digits) {
+  const text = low => digits.filter(d => d.low === low).sort((a, b) => a.x - b.x).map(d => d.str).join('');
+  let top = text(false), bottom = text(true);
+  if (!top || !bottom) return null;
+  const valid = v => ['2', '4', '8', '16'].includes(v);
+  const plus = v => [...v].map(n => (+n + 1) % 10).join('');
+  if (!valid(bottom) && valid(plus(bottom))) { top = plus(top); bottom = plus(bottom); }
+  return valid(bottom) && +top > 0 && +top <= 16 ? `${+top}/${bottom}` : null;
+}
+
+// Quantas batidas do BPM cabem no compasso: em 6/8, 9/8 e 12/8 a batida vale três colcheias.
+function pulses(formula) {
+  const [n, d] = formula.split('/').map(Number);
+  return d >= 8 && n > 3 && n % 3 === 0 ? n / 3 : n;
+}
+
+const FORMULAS = ['2/4', '3/4', '4/4', '5/4', '2/2', '3/2', '3/8', '6/8', '9/8', '12/8'];
 
 function symbolFromText(text, above) {
   const t = text.trim();
@@ -224,7 +247,20 @@ async function openScore(c) {
   let list = [], order = [], cells = [], at = 0, playing = false, counting = 0, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
   let zoom = +localStorage.getItem('zoomPartitura') || 1;
   const bpm = () => Math.min(300, Math.max(20, +c.bpm || 80));
-  const tempos = () => +c.tempos || 4;
+  // vale o escolhido na tela; senão o lido na partitura (até ali); senão o do cadastro
+  const formulaAt = i => {
+    if (c.formula) return c.formula;
+    for (let k = i; k >= 0; k--) if (list[k]?.formula) return list[k].formula;
+    return { 2: '2/4', 3: '3/4', 6: '6/8' }[c.tempos] || '4/4';
+  };
+  const tempos = () => pulses(formulaAt(order[at] || 0));
+  const formula = h('select', { 'aria-label': 'Compasso', onchange: () => { c.formula = formula.value; save(); if (playing && !counting) { next = performance.now() + length(); clicks(); } show(false); } });
+  const showFormula = () => {
+    const now = formulaAt(order[at] || 0);
+    const auto = list.some(m => m.formula);
+    formula.replaceChildren(h('option', { value: '' }, c.formula ? (auto ? 'Automático' : 'Do cadastro') : `${now}${auto ? ' (lido)' : ''}`), ...FORMULAS.map(f => h('option', { value: f }, f)));
+    formula.value = c.formula || '';
+  };
   const save = () => DB.put('cifras', c);
   const pages = h('div', { id: 'pages', class: 'score' }, h('p', {}, 'Separando os compassos…'));
   const count = h('div', { id: 'count', hidden: true });
@@ -257,6 +293,7 @@ async function openScore(c) {
     info.textContent = cell ? `Compasso ${order[at] + 1} de ${list.length}` : '';
     playBtn.textContent = playing ? '⏸' : '▶';
     tempo.show(bpm());
+    showFormula();
     if (!cell) return;
     markChord();
     if (scroll) pages.scrollTo({ top: Math.max(0, cell.parentElement.offsetTop - pages.offsetTop - pages.clientHeight * 0.25), behavior: 'smooth' });
@@ -325,7 +362,8 @@ async function openScore(c) {
       }
     } else if (now >= next) {
       if (at + 1 >= order.length) { stop(); at = 0; return; }
-      at++; next += length(); show();
+      const before = tempos(); at++; next += length(); show();
+      if (metro && tempos() !== before) clicks();
     } else markChord(1 - (next - now) / length());
     raf = requestAnimationFrame(frame);
   };
@@ -333,7 +371,7 @@ async function openScore(c) {
     if (!list.length) return;
     wakeAudio();
     if (playing) return stop();
-    playing = true; counting = tempos(); next = performance.now() + 60000 / bpm();
+    playing = true; counting = tempos() < 3 ? tempos() * 2 : tempos(); next = performance.now() + 60000 / bpm();
     count.textContent = counting; count.hidden = false; Metro.sound(2); show();
     raf = requestAnimationFrame(frame);
   };
@@ -354,7 +392,7 @@ async function openScore(c) {
     tempo.el,
     h('div', { class: 'bar tools' },
       h('button', { onclick: () => setZoom(-0.15) }, 'A−'), h('button', { onclick: () => setZoom(0.15) }, 'A+'),
-      metroBtn),
+      formula, metroBtn),
     count);
   document.body.append(viewer);
   document.body.classList.add('viewing');

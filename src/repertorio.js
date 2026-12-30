@@ -173,7 +173,9 @@ TABS.repertorio = {
           h('span', {}, group.entries.length === 1 ? '1 música' : `${group.entries.length} músicas`),
           group.key === plainName(NO_AUTHOR) ? null : h('label', { class: 'btn pill' }, '📷 Foto', photo)));
       el.replaceChildren(...[hero,
-        audios.length ? h('button', { class: 'play-all', onclick: () => Player.play(audios[0]) }, '▶ Tocar todas') : null,
+        h('button', { class: 'primary add-here', onclick: async () => saved(await editCifra(group.key === plainName(NO_AUTHOR) ? {} : { autor: group.name }), el) },
+          '+ Nova música aqui'),
+        audios.length ? h('button', { class: 'play-all ghost-all', onclick: () => Player.play(audios[0]) }, '▶ Tocar todas') : null,
         list].filter(Boolean));
       return fill(group.entries);
     }

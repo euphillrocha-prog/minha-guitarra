@@ -50,10 +50,22 @@ function editCifra(c, removeAsk, song) {
     const name = h('input', { type: 'text', value: c.nome || song?.nome || '', placeholder: 'Nome da música', autocapitalize: 'sentences' });
     const picked = {};
     const author = h('input', { type: 'text', value: c.autor || song?.artista || '', placeholder: 'Ex.: Ministério Zoe', autocapitalize: 'words' });
-    author.setAttribute('list', 'autores-lista');
-    const suggestions = h('datalist', { id: 'autores-lista' });
-    Promise.all([DB.all('cifras'), DB.all('musicas')]).then(([a, b]) =>
-      suggestions.append(...[...new Set([...a.map(x => x.autor), ...b.map(x => x.artista)].filter(Boolean))].sort().map(v => h('option', { value: v }))));
+    // lista própria de autores já cadastrados (a sugestão nativa quase não aparece no iPhone)
+    const suggestions = h('div', { class: 'authors', hidden: true });
+    let known = [];
+    const suggest = () => {
+      const q = plainName(author.value);
+      const found = known.filter(v => plainName(v).includes(q) && plainName(v) !== q);
+      suggestions.replaceChildren(...found.map(v => h('button', { type: 'button', onclick: () => { author.value = v; suggestions.hidden = true; } }, v)));
+      suggestions.hidden = !found.length;
+    };
+    author.autocomplete = 'off';
+    author.onfocus = author.oninput = suggest;
+    Promise.all([DB.all('cifras'), DB.all('musicas')]).then(([a, b]) => {
+      const names = [...a.map(x => x.autor), ...b.map(x => x.artista)].map(v => (v || '').trim()).filter(Boolean);
+      known = [...new Map(names.map(v => [plainName(v), v])).values()].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+      if (document.activeElement === author) suggest();
+    });
     const option = (key, icon, label, accept) => {
       const input = h('input', { type: 'file', accept, hidden: true });
       const text = h('span', {}, `${icon} ${label}`);
@@ -149,7 +161,7 @@ function editCifra(c, removeAsk, song) {
     } },
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
-      h('label', { class: 'field' }, 'Autor ou ministério', author, suggestions),
+      h('div', { class: 'field' }, 'Autor ou ministério', author, suggestions),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),

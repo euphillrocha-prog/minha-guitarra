@@ -359,6 +359,10 @@ header h1{font-size:16px}
 .photo-list img{width:100%;height:100%;object-fit:cover;border-radius:10px}
 .photo-list b{position:absolute;left:4px;bottom:4px;background:#000c;color:#fff;border-radius:6px;padding:0 6px;font-size:12px}
 .photo-list button{position:absolute;top:-6px;right:-6px;width:26px;height:26px;padding:0;border-radius:50%;background:#000d;font-size:12px}
+.add-here{width:100%;padding:12px;margin-bottom:8px}
+.play-all.ghost-all{background:#ffffff14;border:1px solid #ffffff24;color:var(--text)}
+.authors{display:flex;flex-wrap:wrap;gap:6px;max-height:140px;overflow:auto}
+.authors button{border-radius:999px;padding:8px 14px;font-size:14px}
 </style>
 </head>
 <body>
@@ -2111,10 +2115,22 @@ function editCifra(c, removeAsk, song) {
     const name = h('input', { type: 'text', value: c.nome || song?.nome || '', placeholder: 'Nome da música', autocapitalize: 'sentences' });
     const picked = {};
     const author = h('input', { type: 'text', value: c.autor || song?.artista || '', placeholder: 'Ex.: Ministério Zoe', autocapitalize: 'words' });
-    author.setAttribute('list', 'autores-lista');
-    const suggestions = h('datalist', { id: 'autores-lista' });
-    Promise.all([DB.all('cifras'), DB.all('musicas')]).then(([a, b]) =>
-      suggestions.append(...[...new Set([...a.map(x => x.autor), ...b.map(x => x.artista)].filter(Boolean))].sort().map(v => h('option', { value: v }))));
+    // lista própria de autores já cadastrados (a sugestão nativa quase não aparece no iPhone)
+    const suggestions = h('div', { class: 'authors', hidden: true });
+    let known = [];
+    const suggest = () => {
+      const q = plainName(author.value);
+      const found = known.filter(v => plainName(v).includes(q) && plainName(v) !== q);
+      suggestions.replaceChildren(...found.map(v => h('button', { type: 'button', onclick: () => { author.value = v; suggestions.hidden = true; } }, v)));
+      suggestions.hidden = !found.length;
+    };
+    author.autocomplete = 'off';
+    author.onfocus = author.oninput = suggest;
+    Promise.all([DB.all('cifras'), DB.all('musicas')]).then(([a, b]) => {
+      const names = [...a.map(x => x.autor), ...b.map(x => x.artista)].map(v => (v || '').trim()).filter(Boolean);
+      known = [...new Map(names.map(v => [plainName(v), v])).values()].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+      if (document.activeElement === author) suggest();
+    });
     const option = (key, icon, label, accept) => {
       const input = h('input', { type: 'file', accept, hidden: true });
       const text = h('span', {}, `${icon} ${label}`);
@@ -2210,7 +2226,7 @@ function editCifra(c, removeAsk, song) {
     } },
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
-      h('label', { class: 'field' }, 'Autor ou ministério', author, suggestions),
+      h('div', { class: 'field' }, 'Autor ou ministério', author, suggestions),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
@@ -3993,7 +4009,9 @@ TABS.repertorio = {
           h('span', {}, group.entries.length === 1 ? '1 música' : `${group.entries.length} músicas`),
           group.key === plainName(NO_AUTHOR) ? null : h('label', { class: 'btn pill' }, '📷 Foto', photo)));
       el.replaceChildren(...[hero,
-        audios.length ? h('button', { class: 'play-all', onclick: () => Player.play(audios[0]) }, '▶ Tocar todas') : null,
+        h('button', { class: 'primary add-here', onclick: async () => saved(await editCifra(group.key === plainName(NO_AUTHOR) ? {} : { autor: group.name }), el) },
+          '+ Nova música aqui'),
+        audios.length ? h('button', { class: 'play-all ghost-all', onclick: () => Player.play(audios[0]) }, '▶ Tocar todas') : null,
         list].filter(Boolean));
       return fill(group.entries);
     }

@@ -1,5 +1,5 @@
 // Abre sem internet: usa a rede quando há, e a cópia guardada quando não há.
-const CACHE = 'guitarra-v38';
+const CACHE = 'guitarra-v39';
 const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   ...['A2','A3','A4','A5','C3','C4','C5','C6','Cs2','Ds3','Ds4','Ds5','E2','Fs2','Fs3','Fs4','Fs5'].map(n => `sons/${n}.mp3`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
@@ -37,6 +37,14 @@ self.addEventListener('fetch', e => {
   const video = /\/drive-video\/([\w-]+)$/.exec(new URL(e.request.url).pathname);
   if (video && new URL(e.request.url).origin === location.origin) return e.respondWith(driveVideo(e.request, video[1]));
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  // o leitor de fotos é grande e não muda: baixa uma vez e guarda
+  if (new URL(e.request.url).pathname.includes('/vendor/ocr/')) return e.respondWith(caches.open('guitarra-leitor-1').then(async cache => {
+    const saved = await cache.match(e.request);
+    if (saved) return saved;
+    const res = await fetch(e.request);
+    if (res.ok) cache.put(e.request, res.clone());
+    return res;
+  }));
   e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return res;

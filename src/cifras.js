@@ -10,16 +10,19 @@ const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name |
 async function photosToPdf(files) {
   const pages = [];
   for (const file of files) {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const k = Math.min(1, 1600 / img.naturalWidth);
-    const canvas = h('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(url);
+    let canvas = file;
+    if (!(file instanceof HTMLCanvasElement)) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const k = Math.min(1, 1600 / img.naturalWidth);
+      canvas = h('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+    }
     const jpeg = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.85));
     pages.push({ jpeg, w: canvas.width, h: canvas.height });
   }
@@ -147,13 +150,29 @@ function editCifra(c, removeAsk, song) {
         toast('Lendo a cifra…');
         try { text = await pdfToText(picked.pdf.file); } catch (err) { console.error(err); }
       }
+      // fotos: o app lê e monta a cifra (ou a partitura), a não ser que você tenha escrito o texto
+      let scan = null;
+      if (shots && (!texto.trim() || texto === (c.texto || '').replace(/\s+$/, ''))) {
+        try { const cancel = save.nextElementSibling;
+          cancel.disabled = true;
+          scan = await readPhotos([...shots], msg => (save.textContent = msg)).finally(() => { cancel.disabled = false; save.textContent = 'Salvar'; }); }
+        catch (err) { console.error(err); toast('Não consegui ler as fotos. Guardei as imagens.'); }
+        if (scan?.score) {
+          try { sheetFile = await photosToPdf(scan.canvases); text = ''; }
+          catch (err) { console.error(err); scan = null; }
+        } else if (scan) {
+          text = scan.text;
+          if (!text.trim()) toast('Não achei texto nas fotos. Guardei as imagens.');
+        }
+      }
       const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
-      result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf ? findKeyInText(text) : ''),
+      result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (sheetFile) {
         result.file = sheetFile;
-        result.partitura = !!picked.partitura;
-        result.fotos = shots?.length > 1 ? shots.length : 0;
+        result.partitura = !!(picked.partitura || scan?.score);
+        result.fotos = shots && !scan?.score && shots.length > 1 ? shots.length : 0;
+        if (scan?.score) result.ocr = scan.words; else delete result.ocr;
         delete result.simbolos;
       }
       await DB.put('cifras', result);
@@ -165,7 +184,7 @@ function editCifra(c, removeAsk, song) {
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
-      part('Fotos da cifra (na ordem das páginas)', photos()),
+      part('Fotos da cifra ou partitura (na ordem das páginas; o app lê e monta)', photos()),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
       part('Áudio da música', option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Escolher MP3 ou WAV', AUDIO_TYPES)),
       h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),

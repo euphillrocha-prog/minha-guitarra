@@ -109,7 +109,7 @@ function analyzeScore(data, W, H) {
 }
 
 // PDF -> lista de compassos (cada um uma imagem) na ordem de leitura.
-async function scoreMeasures(file, width = 2000) {
+async function scoreMeasures(file, ocrPages, width = 2000) {
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
   const measures = [];
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -132,17 +132,26 @@ async function scoreMeasures(file, width = 2000) {
       sys.ids = sys.ids || []; sys.ids[i] = measures.length - 1;
     }));
     // palavras da partitura (D.C., D.S., Fine, Coda, casas)
-    for (const item of (await page.getTextContent()).items) {
-      const [, , c2, d2, x, y] = pdfjsLib.Util.transform(viewport.transform, item.transform);
+    // partitura de foto não tem texto no PDF: vem da leitura feita ao salvar
+    const scanned = ocrPages?.[n - 1], k = scanned ? canvas.width / scanned.width : 1;
+    const texts = scanned
+      ? [...scanned.words.map(w => ({ str: w.str, x: w.x0 * k, y: w.y1 * k, size: (w.y1 - w.y0) * k, width: (w.x1 - w.x0) * k, noChord: true })),
+        ...(scanned.chords || []).map(w => ({ str: 'C', x: w.x0 * k, y: (w.y1 - (w.y1 - w.y0) * 0.15) * k, size: (w.y1 - w.y0) * 1.05 * k, width: (w.x1 - w.x0) * k }))]
+      : (await page.getTextContent()).items.map(item => {
+        const [, , c2, d2, x, y] = pdfjsLib.Util.transform(viewport.transform, item.transform);
+        return { str: item.str, x, y, size: Math.hypot(c2, d2), width: item.width * viewport.scale };
+      });
+    for (const item of texts) {
+      const { x, y, size } = item;
       const sys = found.systems.find(t => y >= t.top && y <= t.bottom);
       if (!sys) continue;
       const i = sys.measures.findIndex(([x0, x1]) => x >= x0 - found.space && x < x1 - found.space);
       if (i < 0) continue;
       const above = y < sys.staves[0].top;
-      const size = Math.hypot(c2, d2), str = item.str.trim();
-      if (above && str && str.length <= 14) {
+      const str = item.str.trim();
+      if (above && !item.noChord && str && str.length <= 14) {
         const m = measures[sys.ids[i]], left = sys.measures[i][0], top = sys.top - 3;
-        m.parts.push({ str, x0: x - left, x1: x - left + item.width * viewport.scale, y0: y - size * 0.8 - top, y1: y + size * 0.15 - top });
+        m.parts.push({ str, x0: x - left, x1: x - left + item.width, y0: y - size * 0.8 - top, y1: y + size * 0.15 - top });
       }
       // números da fórmula de compasso: grandes e dentro do 1º pentagrama
       const staff = sys.staves[0], level = (y - staff.top) / staff.space;
@@ -402,7 +411,7 @@ async function openScore(c) {
     closeViewer = () => {};
     if (window.current === 'repertorio') TABS.repertorio.render($('#tab-repertorio'));
   };
-  try { list = await scoreMeasures(c.file); } catch (e) { console.error(e); }
+  try { list = await scoreMeasures(c.file, c.ocr); } catch (e) { console.error(e); }
   if (closed) return;
   if (!list.length) return pages.replaceChildren(h('p', {}, 'Não achei os compassos neste PDF. Ele precisa ser uma partitura gerada por computador, não uma foto escaneada.'));
   if (!c.simbolos) { c.simbolos = {}; list.forEach((m, i) => { if (Object.keys(m.symbols).length) c.simbolos[i] = m.symbols; }); save(); }

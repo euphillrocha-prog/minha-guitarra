@@ -6,6 +6,42 @@ const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name |
 
 // Cadastro da música: nome e, dentro dele, áudio, foto, PDF e cifra escrita (um ou mais).
 // Serve para música nova (c = {}), para editar uma cifra e para uma música que só tem o áudio (song).
+// Várias fotos viram um PDF só (uma página por foto), que a tela da cifra já sabe mostrar.
+async function photosToPdf(files) {
+  const pages = [];
+  for (const file of files) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 1600 / img.naturalWidth);
+    const canvas = h('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    const jpeg = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.85));
+    pages.push({ jpeg, w: canvas.width, h: canvas.height });
+  }
+  // PDF mínimo: catálogo, lista de páginas e, por foto, página + desenho + imagem
+  const parts = [], offsets = [];
+  let size = 0;
+  const add = x => { const blob = new Blob([x]); parts.push(blob); size += blob.size; };
+  const object = (id, ...body) => { offsets[id] = size; add(`${id} 0 obj\n`); body.forEach(add); add('\nendobj\n'); };
+  add('%PDF-1.4\n');
+  object(1, '<</Type/Catalog/Pages 2 0 R>>');
+  object(2, `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]>>`);
+  pages.forEach(({ jpeg, w, h: height }, i) => {
+    const id = 3 + i * 3, draw = `q ${w} 0 0 ${height} 0 0 cm /F Do Q`;
+    object(id, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${height}]/Contents ${id + 1} 0 R/Resources<</XObject<</F ${id + 2} 0 R>>>>>>`);
+    object(id + 1, `<</Length ${draw.length}>>\nstream\n${draw}\nendstream`);
+    object(id + 2, `<</Type/XObject/Subtype/Image/Width ${w}/Height ${height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpeg.size}>>\nstream\n`, jpeg, '\nendstream');
+  });
+  const table = size;
+  add(`xref\n0 ${offsets.length}\n0000000000 65535 f \n${offsets.slice(1).map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${offsets.length}/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`);
+  return new File(parts, 'fotos.pdf', { type: 'application/pdf' });
+}
+
 function editCifra(c, removeAsk, song) {
   return new Promise(resolve => {
     let result = null;
@@ -35,6 +71,33 @@ function editCifra(c, removeAsk, song) {
       };
       return el;
     };
+    const photos = () => {
+      const label = has((c.file && !isPdf(c.file)) || c.fotos, c.fotos ? 'as fotos' : 'a foto') || 'Escolher fotos';
+      const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+      const text = h('span', {}, `📷 ${label}`);
+      const button = h('label', { class: 'btn option' }, text, input);
+      const list = h('div', { class: 'photo-list' });
+      let files = [], urls = [];
+      const draw = () => {
+        urls.forEach(u => URL.revokeObjectURL(u));
+        urls = files.map(f => URL.createObjectURL(f));
+        list.replaceChildren(...files.map((f, i) => h('div', {}, h('img', { src: urls[i], alt: `Foto ${i + 1}` }), h('b', {}, String(i + 1)),
+          h('button', { type: 'button', 'aria-label': `Tirar foto ${i + 1}`, onclick: () => { files.splice(i, 1); files.length ? draw() : reset(); } }, '✕'))));
+        text.textContent = `✅ ${files.length === 1 ? '1 foto' : `${files.length} fotos`} · tocar para juntar mais`;
+        button.classList.add('on');
+      };
+      const reset = () => { files = []; delete picked.foto; list.replaceChildren(); text.textContent = `📷 ${label}`; button.classList.remove('on'); };
+      input.onchange = () => {
+        if (!input.files.length) return;
+        picked.pdf?.reset(); picked.partitura?.reset();
+        files.push(...input.files);
+        input.value = '';
+        picked.foto = { files, reset };
+        if (!name.value.trim()) name.value = fixName(files[0].name.replace(/\.[^.]+$/, ''));
+        draw();
+      };
+      return h('div', {}, button, list);
+    };
     const area = h('textarea', { class: 'mono', wrap: 'off', spellcheck: false, placeholder: 'G            D\nAqui vai a sua letra' });
     area.value = c.texto || '';
     const has = (flag, label) => (flag ? `Trocar ${label}` : null);
@@ -47,10 +110,15 @@ function editCifra(c, removeAsk, song) {
       e.preventDefault();
       const nome = name.value.trim(), texto = area.value.replace(/\s+$/, ''), autor = author.value.trim();
       if (!nome) return toast('Dê um nome para a música.');
-      const sheetFile = (picked.partitura || picked.pdf || picked.foto)?.file;
-      const hasSheet = !!(c.id || sheetFile || texto.trim());
+      let sheetFile = (picked.partitura || picked.pdf)?.file;
+      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim());
       if (!hasSheet && !song && !picked.audio) return toast('Escolha um áudio, uma foto, um PDF ou escreva a cifra.');
       save.disabled = true;
+      const shots = picked.foto?.files;
+      if (shots) {
+        try { sheetFile = shots.length === 1 ? shots[0] : (toast('Juntando as fotos…'), await photosToPdf(shots)); }
+        catch (err) { console.error(err); save.disabled = false; return toast('Não consegui abrir uma das fotos.'); }
+      }
       let musicaId = c.musicaId || song?.id || '';
       if (picked.audio) {
         const old = musicaId;
@@ -73,6 +141,7 @@ function editCifra(c, removeAsk, song) {
       if (sheetFile) {
         result.file = sheetFile;
         result.partitura = !!picked.partitura;
+        result.fotos = shots?.length > 1 ? shots.length : 0;
         delete result.simbolos;
       }
       await DB.put('cifras', result);
@@ -82,9 +151,9 @@ function editCifra(c, removeAsk, song) {
       h('label', { class: 'field' }, 'Nome da música', name),
       h('label', { class: 'field' }, 'Autor ou ministério', author, suggestions),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
-      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
+      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
-      part('Foto da cifra', option('foto', '📷', has(c.file && !isPdf(c.file), 'a foto') || 'Escolher foto', 'image/*')),
+      part('Fotos da cifra (na ordem das páginas)', photos()),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
       part('Áudio da música', option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Escolher MP3 ou WAV', AUDIO_TYPES)),
       h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
@@ -210,7 +279,7 @@ async function openViewer(c) {
 
   async function drawOriginal() {
     if (!c.file) return pages.replaceChildren(h('p', {}, 'Esta cifra foi colada, não tem arquivo original.'));
-    const note = !c.texto?.trim() && h('p', { class: 'mute' }, 'Não achei texto para montar a cifra (foto, PDF escaneado ou partitura). Mostro o original; em ⚙ Ajustes > Editar você pode colar a cifra.');
+    const note = !c.texto?.trim() && !c.fotos && h('p', { class: 'mute' }, 'Não achei texto para montar a cifra (foto, PDF escaneado ou partitura). Mostro o original; em ⚙ Ajustes > Editar você pode colar a cifra.');
     if (c.file.type.startsWith('image/')) {
       url ||= URL.createObjectURL(c.file);
       return pages.replaceChildren(...[note, h('img', { src: url, alt: c.nome })].filter(Boolean));

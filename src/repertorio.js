@@ -55,12 +55,6 @@ const Player = {
   },
 };
 
-const songFields = s => [
-  { k: 'nome', label: 'Nome da música', value: s.nome, required: true },
-  { k: 'artista', label: 'Artista', value: s.artista },
-  { k: 'tom', label: 'Tom', value: s.tom },
-  { k: 'bpm', label: 'BPM', type: 'number', value: s.bpm },
-];
 
 const AUDIO_TYPES = '.mp3,.wav,audio/mpeg,audio/wav';
 const plainName = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -100,56 +94,21 @@ async function repertoire() {
 function openSong(song, el) {
   const d = h('dialog', { class: 'song-dialog' });
   d.onclose = () => d.remove();
-  const done = async c => { d.close(); await TABS.repertorio.render(el); openViewer(c); };
-  const file = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, onchange: async () => {
-    if (file.files[0]) done(await addSheetFile(file.files[0], song));
-  } });
   d.append(h('h2', {}, song.nome),
     h('button', { class: 'go play', onclick: () => Player.play(song) }, '▶ Tocar / pausar'),
     h('p', { class: 'mute' }, 'Esta música ainda não tem cifra.'),
     h('div', { class: 'row' },
-      h('label', { class: 'btn' }, '+ PDF ou foto', file),
-      h('button', { onclick: async () => {
-        d.close();
-        const c = await editCifra({ nome: song.nome, musicaId: song.id });
-        if (c) done(c);
-      } }, '+ Colar cifra'),
+      h('button', { onclick: async () => { d.close(); await saved(await editCifra({}, null, song), el); } }, '+ Adicionar cifra'),
       h('button', { class: 'ghost', onclick: () => d.close() }, 'Fechar')));
   document.body.append(d);
   d.showModal();
 }
 
-// Uma porta de entrada só: o que for subir, escolhe aqui dentro.
-function newSong(el) {
-  const d = h('dialog', { class: 'song-dialog' });
-  d.onclose = () => d.remove();
-  const sheet = async file => {
-    d.close();
-    const c = await addSheetFile(file);
-    await TABS.repertorio.render(el);
-    openViewer(c);
-  };
-  const option = (icon, label, accept, multiple, onFiles) => {
-    const input = h('input', { type: 'file', accept, multiple, hidden: true, onchange: () => { if (input.files.length) onFiles([...input.files]); } });
-    return h('label', { class: 'btn option' }, `${icon} ${label}`, input);
-  };
-  d.append(h('h2', {}, 'Subir nova música'),
-    option('🎵', 'Áudio (MP3 ou WAV)', AUDIO_TYPES, true, async files => {
-      d.close();
-      for (const file of files) await addSong(file);
-      await TABS.repertorio.render(el);
-      toast(files.length === 1 ? 'Música adicionada.' : `${files.length} músicas adicionadas.`);
-    }),
-    option('📷', 'Foto da cifra', 'image/*', false, files => sheet(files[0])),
-    option('📄', 'PDF da cifra', 'application/pdf,.pdf', false, files => sheet(files[0])),
-    h('button', { class: 'option', onclick: async () => {
-      d.close();
-      const c = await editCifra({});
-      if (c) { await TABS.repertorio.render(el); openViewer(c); }
-    } }, '✍️ Colar ou escrever cifra'),
-    h('button', { class: 'ghost option', onclick: () => d.close() }, 'Cancelar'));
-  document.body.append(d);
-  d.showModal();
+// Depois de salvar o cadastro: atualiza a lista e, se era música nova com cifra, já abre.
+async function saved(result, el, open = true) {
+  if (!result) return;
+  await TABS.repertorio.render(el);
+  if (result.id && open) openViewer(result);
 }
 
 TABS.repertorio = {
@@ -158,11 +117,8 @@ TABS.repertorio = {
     Player.list = songs;
     const list = h('div');
     const row = e => listRow(e.nome, () => (e.cifra ? openViewer(e.cifra) : openSong(e.song, el)), async () => {
-      if (e.cifra) { if (await editCifra(e.cifra, `Apagar "${e.nome}"? A cifra e o áudio serão apagados.`)) this.render(el); return; }
-      const v = await formDialog('Editar música', songFields(e.song), `Apagar "${e.nome}"?`);
-      if (!v) return;
-      if (v.apagar) await removeEntry(null, e.song); else await DB.put('musicas', { ...e.song, ...v });
-      this.render(el);
+      const ask = `Apagar "${e.nome}"?${e.cifra && e.song ? ' A cifra e o áudio serão apagados.' : ''}`;
+      await saved(await editCifra(e.cifra || {}, ask, e.cifra ? undefined : e.song), el, false);
     }, e.song ? { 'data-song': e.song.id } : {});
     const draw = q => {
       list.replaceChildren(...entries.filter(e => plainName(e.nome + ' ' + (e.song?.artista || '')).includes(plainName(q))).map(row));
@@ -170,7 +126,7 @@ TABS.repertorio = {
     };
     el.replaceChildren(h('h2', {}, 'Repertório'),
       h('div', { class: 'row card' },
-        h('button', { class: 'primary new-song', onclick: () => newSong(el) }, '+ Subir nova música'),
+        h('button', { class: 'primary new-song', onclick: async () => saved(await editCifra({}), el) }, '+ Subir nova música'),
         h('input', { type: 'search', placeholder: 'Buscar…', oninput: e => draw(e.target.value) })),
       entries.length ? list : h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "Subir nova música".'));
     draw('');

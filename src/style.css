@@ -241,3 +241,8 @@ input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{fon
 .new-song{flex:1 1 100%;padding:12px}
 .song-dialog .option{display:block;width:100%;text-align:left;padding:14px;margin-top:8px}
 .song-dialog .ghost.option{text-align:center}
+.song-dialog{max-height:90vh;overflow:auto}
+.song-dialog .option.on{border-color:#f07427;color:#f07427}
+.song-dialog .option span{display:block;overflow-wrap:anywhere}
+.song-dialog textarea{margin-top:8px}
+.song-dialog details{margin:12px 0}

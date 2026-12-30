@@ -4,41 +4,93 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'embutido'; // o worker já vai dentro 
 const chordsOf = text => parseSheet(text || '').flatMap(b => (b.chords || []).filter(c => c.chord).map(c => bare(c.text)));
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 
-async function editCifra(c, removeAsk) {
-  const songs = (await DB.all('musicas')).sort(byName);
-  const v = await formDialog(c.id ? 'Editar cifra' : 'Nova cifra', [
-    { k: 'nome', label: 'Nome da música', value: c.nome, required: true },
-    { k: 'texto', label: 'Cifra (acordes na linha de cima da letra)', type: 'textarea', mono: true, value: c.texto ?? '', hint: 'G            D\nAqui vai a sua letra' },
-    { k: 'mp3', label: 'Enviar o MP3 ou WAV desta música', type: 'file', accept: AUDIO_TYPES },
-    { k: 'musicaId', label: 'Ou usar um áudio já enviado', type: 'select', value: c.musicaId ?? '', options: [['', 'Nenhum'], ...songs.map(s => [s.id, s.nome])] },
-    { k: 'tom', label: 'Tom original (ex.: G ou Am). Vazio = o app sugere', value: c.tom },
-    { k: 'bpm', label: 'BPM', type: 'number', value: c.bpm || 80, min: 20 },
-    { k: 'compassos', label: 'Quantos compassos (só para rolar sem música)', type: 'number', value: c.compassos || 64, min: 1 },
-    { k: 'tempos', label: 'Compasso', type: 'select', value: c.tempos || '4', options: [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']] },
-  ], removeAsk);
-  if (!v) return null;
-  if (v.apagar) { await removeEntry(c); return v; }
-  const { mp3 } = v;
-  delete v.mp3;
-  if (mp3) v.musicaId = (await addSong(mp3, v.nome)).id;
-  // ao mudar a letra ou a música, as marcações de tempo antigas deixam de valer
-  const same = v.texto === (c.texto ?? '').trim() && v.musicaId === (c.musicaId ?? '');
-  const next = { ...c, ...v, id: c.id || uid(), marcas: same ? c.marcas : [], bpmMusica: v.musicaId === (c.musicaId ?? '') ? c.bpmMusica : 0 };
-  await DB.put('cifras', next);
-  return next;
+// Cadastro da música: nome e, dentro dele, áudio, foto, PDF e cifra escrita (um ou mais).
+// Serve para música nova (c = {}), para editar uma cifra e para uma música que só tem o áudio (song).
+function editCifra(c, removeAsk, song) {
+  return new Promise(resolve => {
+    let result = null;
+    const d = h('dialog', { class: 'song-dialog' });
+    const name = h('input', { type: 'text', value: c.nome || song?.nome || '', placeholder: 'Nome da música', autocapitalize: 'sentences' });
+    const picked = {};
+    const option = (key, icon, label, accept) => {
+      const input = h('input', { type: 'file', accept, hidden: true });
+      const text = h('span', {}, `${icon} ${label}`);
+      const el = h('label', { class: 'btn option' }, text, input);
+      input.onchange = () => {
+        const file = input.files[0];
+        if (!file) return;
+        picked[key]?.reset();
+        // foto e PDF são a mesma coisa (o arquivo da cifra): vale o último escolhido
+        if (key !== 'audio') picked[key === 'pdf' ? 'foto' : 'pdf']?.reset();
+        picked[key] = { file, reset: () => { delete picked[key]; input.value = ''; text.textContent = `${icon} ${label}`; el.classList.remove('on'); } };
+        text.textContent = `✅ ${file.name}`;
+        el.classList.add('on');
+        if (!name.value.trim()) name.value = fixName(file.name.replace(/\.[^.]+$/, ''));
+      };
+      return el;
+    };
+    const area = h('textarea', { class: 'mono', wrap: 'off', spellcheck: false, hidden: !c.texto, placeholder: 'G            D\nAqui vai a sua letra' });
+    area.value = c.texto || '';
+    const write = h('button', { type: 'button', class: 'option' + (c.texto ? ' on' : ''), onclick: () => { area.hidden = !area.hidden; if (!area.hidden) area.focus(); } }, '✍️ Colar ou escrever cifra');
+    const has = (flag, label) => (flag ? `Trocar ${label}` : null);
+    const tom = h('input', { type: 'text', value: c.tom || song?.tom || '', placeholder: 'Vazio = o app sugere' });
+    const bpm = h('input', { type: 'number', min: 20, value: c.bpm || song?.bpm || '' , placeholder: '80' });
+    const tempos = h('select', {}, [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']].map(([v, t]) => h('option', { value: v }, t)));
+    tempos.value = c.tempos || '4';
+    const save = h('button', { class: 'go' }, 'Salvar');
+    const form = h('form', { onsubmit: async e => {
+      e.preventDefault();
+      const nome = name.value.trim(), texto = area.value.replace(/\s+$/, '');
+      if (!nome) return toast('Dê um nome para a música.');
+      const sheetFile = (picked.pdf || picked.foto)?.file;
+      const hasSheet = !!(c.id || sheetFile || texto.trim());
+      if (!hasSheet && !song && !picked.audio) return toast('Escolha um áudio, uma foto, um PDF ou escreva a cifra.');
+      save.disabled = true;
+      let musicaId = c.musicaId || song?.id || '';
+      if (picked.audio) {
+        const old = musicaId;
+        musicaId = (await addSong(picked.audio.file, nome)).id;
+        // o áudio novo toma o lugar do antigo
+        if (old && !(await DB.all('cifras')).some(x => x.id !== c.id && x.musicaId === old)) { if (Player.id === old) Player.stop(); await DB.del('musicas', old); }
+      } else if (song) await DB.put('musicas', { ...song, nome });
+      if (!hasSheet) { result = { soAudio: true }; return d.close(); }
+      let text = texto;
+      // PDF novo sem mexer no texto: o app lê o PDF
+      if (picked.pdf && (!texto.trim() || texto === (c.texto || '').replace(/\s+$/, ''))) {
+        toast('Lendo a cifra…');
+        try { text = await pdfToText(picked.pdf.file); } catch (err) { console.error(err); }
+      }
+      const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
+      result = { compassos: '64', ...c, id: c.id || uid(), nome, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf ? findKeyInText(text) : ''),
+        bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
+      if (sheetFile) result.file = sheetFile;
+      await DB.put('cifras', result);
+      d.close();
+    } },
+      h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
+      h('label', { class: 'field' }, 'Nome da música', name),
+      option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Áudio (MP3 ou WAV)', AUDIO_TYPES),
+      option('foto', '📷', has(c.file && !isPdf(c.file), 'a foto') || 'Foto da cifra', 'image/*'),
+      option('pdf', '📄', has(isPdf(c.file), 'o PDF') || 'PDF da cifra', 'application/pdf,.pdf'),
+      write, area,
+      h('details', {}, h('summary', { class: 'mute' }, 'Tom, BPM e compasso'),
+        h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
+        h('label', { class: 'field' }, 'BPM', bpm),
+        h('label', { class: 'field' }, 'Compasso', tempos)),
+      h('div', { class: 'row' }, save,
+        h('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'),
+        removeAsk ? h('button', { type: 'button', class: 'danger', style: 'margin-left:auto', onclick: async () => {
+          if (!confirm(removeAsk)) return;
+          await removeEntry(c.id ? c : null, song);
+          result = { apagar: true }; d.close();
+        } }, 'Apagar') : null));
+    d.append(form);
+    d.onclose = () => { d.remove(); resolve(result); };
+    document.body.append(d);
+    d.showModal();
+  });
 }
-
-// PDF ou foto viram uma cifra nova (ou a cifra de um áudio que já estava no repertório)
-async function addSheetFile(file, song) {
-  let texto = '';
-  if (isPdf(file)) {
-    toast('Lendo a cifra…');
-    try { texto = await pdfToText(file); } catch (e) { console.error(e); }
-  }
-  const c = { id: uid(), nome: song?.nome || fixName(file.name.replace(/\.[^.]+$/, '')), musicaId: song?.id, file, texto, tom: findKeyInText(texto), bpm: '80', compassos: '64', tempos: '4' };
-  await DB.put('cifras', c);
-  return c;
-}
+const musicaIdOf = (c, song) => !!(c.musicaId || song);
 
 let closeViewer = () => {};
 

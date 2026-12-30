@@ -21,9 +21,9 @@ function toast(msg) {
 }
 
 // ---------- Banco de dados local (IndexedDB) ----------
-const STORES = ['cifras', 'musicas', 'eventos', 'estudo'];
+const STORES = ['cifras', 'musicas', 'eventos', 'estudo', 'autores'];
 const dbReady = new Promise((res, rej) => {
-  const r = indexedDB.open('minha-guitarra', 2);
+  const r = indexedDB.open('minha-guitarra', 3);
   r.onupgradeneeded = () => [...STORES, 'arquivos'].forEach(s => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, { keyPath: 'id' }));
   r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
   r.onerror = () => rej(r.error);

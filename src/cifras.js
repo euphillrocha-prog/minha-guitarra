@@ -13,6 +13,11 @@ function editCifra(c, removeAsk, song) {
     const part = (label, control) => h('div', { class: 'field' }, label, control);
     const name = h('input', { type: 'text', value: c.nome || song?.nome || '', placeholder: 'Nome da música', autocapitalize: 'sentences' });
     const picked = {};
+    const author = h('input', { type: 'text', value: c.autor || song?.artista || '', placeholder: 'Ex.: Ministério Zoe', autocapitalize: 'words' });
+    author.setAttribute('list', 'autores-lista');
+    const suggestions = h('datalist', { id: 'autores-lista' });
+    Promise.all([DB.all('cifras'), DB.all('musicas')]).then(([a, b]) =>
+      suggestions.append(...[...new Set([...a.map(x => x.autor), ...b.map(x => x.artista)].filter(Boolean))].sort().map(v => h('option', { value: v }))));
     const option = (key, icon, label, accept) => {
       const input = h('input', { type: 'file', accept, hidden: true });
       const text = h('span', {}, `${icon} ${label}`);
@@ -40,7 +45,7 @@ function editCifra(c, removeAsk, song) {
     const save = h('button', { class: 'go' }, 'Salvar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
-      const nome = name.value.trim(), texto = area.value.replace(/\s+$/, '');
+      const nome = name.value.trim(), texto = area.value.replace(/\s+$/, ''), autor = author.value.trim();
       if (!nome) return toast('Dê um nome para a música.');
       const sheetFile = (picked.partitura || picked.pdf || picked.foto)?.file;
       const hasSheet = !!(c.id || sheetFile || texto.trim());
@@ -53,6 +58,8 @@ function editCifra(c, removeAsk, song) {
         // o áudio novo toma o lugar do antigo
         if (old && !(await DB.all('cifras')).some(x => x.id !== c.id && x.musicaId === old)) { if (Player.id === old) Player.stop(); await DB.del('musicas', old); }
       } else if (song) await DB.put('musicas', { ...song, nome });
+      const linked = musicaId && (await DB.get('musicas', musicaId));
+      if (linked && (linked.artista || '') !== autor) await DB.put('musicas', { ...linked, artista: autor });
       if (!hasSheet) { result = { soAudio: true }; return d.close(); }
       let text = texto;
       // PDF novo sem mexer no texto: o app lê o PDF
@@ -61,7 +68,7 @@ function editCifra(c, removeAsk, song) {
         try { text = await pdfToText(picked.pdf.file); } catch (err) { console.error(err); }
       }
       const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
-      result = { compassos: '64', ...c, id: c.id || uid(), nome, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf ? findKeyInText(text) : ''),
+      result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (sheetFile) {
         result.file = sheetFile;
@@ -73,6 +80,7 @@ function editCifra(c, removeAsk, song) {
     } },
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
+      h('label', { class: 'field' }, 'Autor ou ministério', author, suggestions),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),

@@ -111,25 +111,90 @@ async function saved(result, el, open = true) {
   if (result.id && open) openViewer(result);
 }
 
+const authorOf = e => (e.cifra?.autor || e.song?.artista || '').trim();
+const NO_AUTHOR = 'Sem autor';
+
+// Capa do autor: a foto escolhida ou um degradê próprio com as iniciais.
+const photoUrls = new Map();
+function cover(name, photo, cls = '') {
+  const hue = [...plainName(name)].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7);
+  const el = h('div', { class: 'cover ' + cls });
+  if (photo?.file) {
+    if (!photoUrls.has(photo.file)) photoUrls.set(photo.file, URL.createObjectURL(photo.file));
+    el.style.backgroundImage = `url("${photoUrls.get(photo.file)}")`;
+  } else {
+    el.style.backgroundImage = `radial-gradient(circle at 80% 15%, hsl(28 85% 62% / .75), transparent 55%), linear-gradient(150deg, hsl(${hue} 45% 45%), hsl(${(hue + 50) % 360} 55% 16%))`;
+    el.textContent = name === NO_AUTHOR ? '♪' : name.split(/\s+/).filter(w => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  }
+  return el;
+}
+
 TABS.repertorio = {
+  author: null,
   async render(el) {
     const { entries, songs } = await repertoire();
-    Player.list = songs;
-    const list = h('div');
-    const row = e => listRow(e.nome, () => (e.cifra ? openViewer(e.cifra) : openSong(e.song, el)), async () => {
-      const ask = `Apagar "${e.nome}"?${e.cifra && e.song ? ' A cifra e o áudio serão apagados.' : ''}`;
-      await saved(await editCifra(e.cifra || {}, ask, e.cifra ? undefined : e.song), el, false);
-    }, e.song ? { 'data-song': e.song.id } : {});
-    const draw = q => {
-      list.replaceChildren(...entries.filter(e => plainName(e.nome + ' ' + (e.song?.artista || '')).includes(plainName(q))).map(row));
-      Player.mark();
+    const photos = new Map((await DB.all('autores')).map(a => [a.id, a]));
+    const groups = new Map();
+    for (const e of entries) {
+      const name = authorOf(e) || NO_AUTHOR, key = plainName(name);
+      if (!groups.has(key)) groups.set(key, { key, name, entries: [] });
+      groups.get(key).entries.push(e);
+    }
+    const open = key => { this.author = key; this.render(el); window.scrollTo(0, 0); };
+
+    const row = e => {
+      const who = authorOf(e);
+      const line = listRow(e.nome, () => (e.cifra ? openViewer(e.cifra) : openSong(e.song, el)), async () => {
+        const ask = `Apagar "${e.nome}"?${e.cifra && e.song ? ' A cifra e o áudio serão apagados.' : ''}`;
+        await saved(await editCifra(e.cifra || {}, ask, e.cifra ? undefined : e.song), el, false);
+      }, e.song ? { 'data-song': e.song.id } : {});
+      const kind = [e.cifra && (e.cifra.partitura ? 'Partitura' : 'Cifra'), e.song && 'Áudio'].filter(Boolean).join(' · ');
+      line.querySelector('.name').append(h('small', {}, [who, kind].filter(Boolean).join(' • ')));
+      line.prepend(cover(who || NO_AUTHOR, photos.get(plainName(who)), 'thumb'));
+      return line;
     };
-    el.replaceChildren(h('h2', {}, 'Repertório'),
-      h('div', { class: 'row card' },
-        h('button', { class: 'primary new-song', onclick: async () => saved(await editCifra({}), el) }, '+ Subir nova música'),
-        h('input', { type: 'search', placeholder: 'Buscar…', oninput: e => draw(e.target.value) })),
-      entries.length ? list : h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "Subir nova música".'));
-    draw('');
+    const list = h('div', { class: 'songs' });
+    const fill = items => { list.replaceChildren(...items.map(row)); Player.mark(); };
+
+    const group = this.author && groups.get(this.author);
+    if (group) {
+      const audios = group.entries.filter(e => e.song).map(e => e.song);
+      Player.list = audios.length ? audios : songs;
+      const photo = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+        if (!photo.files[0]) return;
+        // uma foto trocada precisa de arquivo novo gravado no lugar
+        await DB.del('autores', group.key);
+        await DB.put('autores', { id: group.key, file: photo.files[0] });
+        this.render(el);
+      } });
+      const hero = cover(group.name, photos.get(group.key), 'hero');
+      hero.append(h('button', { class: 'round back', 'aria-label': 'Voltar', onclick: () => open(null) }, '‹'),
+        h('div', { class: 'hero-text' }, h('h2', {}, group.name),
+          h('span', {}, group.entries.length === 1 ? '1 música' : `${group.entries.length} músicas`),
+          group.key === plainName(NO_AUTHOR) ? null : h('label', { class: 'btn pill' }, '📷 Foto', photo)));
+      el.replaceChildren(...[hero,
+        audios.length ? h('button', { class: 'play-all', onclick: () => Player.play(audios[0]) }, '▶ Tocar todas') : null,
+        list].filter(Boolean));
+      return fill(group.entries);
+    }
+    this.author = null;
+    Player.list = songs;
+    const cards = [...groups.values()].sort((a, b) => (a.name === NO_AUTHOR) - (b.name === NO_AUTHOR) || a.name.localeCompare(b.name, 'pt-BR'));
+    const grid = h('div', { class: 'artists' }, cards.map(g => h('button', { class: 'artist', onclick: () => open(g.key) },
+      cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
+    const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Todas as músicas');
+    const search = h('input', { type: 'search', class: 'search', placeholder: '🔍 Buscar música ou ministério', oninput: () => {
+      const q = plainName(search.value);
+      authorsTitle.hidden = grid.hidden = !!q;
+      songsTitle.textContent = q ? 'Resultados' : 'Todas as músicas';
+      fill(entries.filter(e => plainName(e.nome + ' ' + authorOf(e)).includes(q)));
+    } });
+    el.replaceChildren(...[
+      h('h2', { class: 'greeting' }, 'Seu som,', h('br'), 'seu repertório'),
+      search,
+      h('button', { class: 'primary new-song', onclick: async () => saved(await editCifra({}), el) }, '+ Subir nova música'),
+      ...(entries.length ? [authorsTitle, grid, songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "Subir nova música".')])].filter(Boolean));
+    fill(entries);
   },
-  leave() { closeViewer(); },
+  leave() { closeViewer(); this.author = null; },
 };

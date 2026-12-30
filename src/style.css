@@ -253,3 +253,13 @@ input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{fon
 .song-form .field .option.on{color:#f07427}
 .song-form textarea{min-height:180px}
 .song-form .actions-bar{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin:0}
+/* partitura */
+#pages.score{background:#fff;color:#111;padding:6px}
+.score-row{display:flex;align-items:flex-start;margin-bottom:10px;max-width:900px}
+.measure{position:relative;line-height:0}
+.measure canvas{display:block;max-width:none}
+.measure.now::after{content:'';position:absolute;inset:0;background:rgba(255,205,0,.32)}
+.measure .badge{position:absolute;top:0;right:2px;z-index:1;background:#f07427;color:#fff;font:700 11px/1.6 system-ui;border-radius:4px;padding:0 4px;white-space:nowrap}
+.score-hint{color:#f07427}
+.check{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.check input{width:22px;height:22px;flex:none}

@@ -265,6 +265,16 @@ input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{fon
 .song-form .field .option.on{color:#f07427}
 .song-form textarea{min-height:180px}
 .song-form .actions-bar{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin:0}
+/* partitura */
+#pages.score{background:#fff;color:#111;padding:6px}
+.score-row{display:flex;align-items:flex-start;margin-bottom:10px;max-width:900px}
+.measure{position:relative;line-height:0}
+.measure canvas{display:block;max-width:none}
+.measure.now::after{content:'';position:absolute;inset:0;background:rgba(255,205,0,.32)}
+.measure .badge{position:absolute;top:0;right:2px;z-index:1;background:#f07427;color:#fff;font:700 11px/1.6 system-ui;border-radius:4px;padding:0 4px;white-space:nowrap}
+.score-hint{color:#f07427}
+.check{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.check input{width:22px;height:22px;flex:none}
 </style>
 </head>
 <body>
@@ -1993,7 +2003,7 @@ function editCifra(c, removeAsk, song) {
         if (!file) return;
         picked[key]?.reset();
         // foto e PDF são a mesma coisa (o arquivo da cifra): vale o último escolhido
-        if (key !== 'audio') picked[key === 'pdf' ? 'foto' : 'pdf']?.reset();
+        if (key !== 'audio') ['pdf', 'foto', 'partitura'].forEach(k => k !== key && picked[k]?.reset());
         picked[key] = { file, reset: () => { delete picked[key]; input.value = ''; text.textContent = `${icon} ${label}`; el.classList.remove('on'); } };
         text.textContent = `✅ ${file.name}`;
         el.classList.add('on');
@@ -2013,7 +2023,7 @@ function editCifra(c, removeAsk, song) {
       e.preventDefault();
       const nome = name.value.trim(), texto = area.value.replace(/\s+$/, '');
       if (!nome) return toast('Dê um nome para a música.');
-      const sheetFile = (picked.pdf || picked.foto)?.file;
+      const sheetFile = (picked.partitura || picked.pdf || picked.foto)?.file;
       const hasSheet = !!(c.id || sheetFile || texto.trim());
       if (!hasSheet && !song && !picked.audio) return toast('Escolha um áudio, uma foto, um PDF ou escreva a cifra.');
       save.disabled = true;
@@ -2034,14 +2044,19 @@ function editCifra(c, removeAsk, song) {
       const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
       result = { compassos: '64', ...c, id: c.id || uid(), nome, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
-      if (sheetFile) result.file = sheetFile;
+      if (sheetFile) {
+        result.file = sheetFile;
+        result.partitura = !!picked.partitura;
+        delete result.simbolos;
+      }
       await DB.put('cifras', result);
       d.close();
     } },
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
-      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file), 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
+      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
+      part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
       part('Foto da cifra', option('foto', '📷', has(c.file && !isPdf(c.file), 'a foto') || 'Escolher foto', 'image/*')),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
       part('Áudio da música', option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Escolher MP3 ou WAV', AUDIO_TYPES)),
@@ -2065,6 +2080,7 @@ const musicaIdOf = (c, song) => !!(c.musicaId || song);
 let closeViewer = () => {};
 
 async function openViewer(c) {
+  if (c.partitura) return openScore(c);
   closeViewer();
   // cifras enviadas antes desta versão: lê o PDF na primeira abertura
   if (c.texto === undefined && isPdf(c.file)) {
@@ -2515,6 +2531,341 @@ async function openViewer(c) {
   }
   last = performance.now();
   raf = requestAnimationFrame(frame);
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { /* a tela pode apagar */ }
+}
+
+'use strict';
+// ---------- Partitura: recorta o PDF em compassos para remontar na largura do celular ----------
+
+// Acha, numa página já desenhada, os sistemas (linhas da partitura) e as barras de compasso.
+function analyzeScore(data, W, H) {
+  const dark = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) dark[i] = data[i * 4] * 0.3 + data[i * 4 + 1] * 0.6 + data[i * 4 + 2] * 0.1 < 170 ? 1 : 0;
+  const ink = new Int32Array(H), longest = new Int32Array(H), left = new Int32Array(H), right = new Int32Array(H);
+  for (let y = 0; y < H; y++) {
+    let run = 0, gap = 0, start = 0;
+    for (let x = 0; x < W; x++) {
+      if (dark[y * W + x]) {
+        ink[y]++;
+        if (!run) start = x;
+        run += 1 + gap; gap = 0;
+        if (run > longest[y]) { longest[y] = run; left[y] = start; right[y] = x; }
+      } else if (run && gap < 2) gap++;
+      else { run = 0; gap = 0; }
+    }
+  }
+  // linhas do pentagrama: traços compridos; várias fileiras de pixel da mesma linha viram uma
+  const lines = [];
+  for (let y = 0; y < H; y++) {
+    if (longest[y] < W * 0.4) continue;
+    const last = lines[lines.length - 1];
+    if (last && y - last.end <= 1) last.end = y;
+    else lines.push({ start: y, end: y, left: left[y], right: right[y] });
+  }
+  const staves = [];
+  for (let i = 0; i + 4 < lines.length;) {
+    const five = lines.slice(i, i + 5), gaps = five.slice(1).map((l, k) => l.start - five[k].start);
+    const space = (five[4].start - five[0].start) / 4;
+    if (gaps.every(g => Math.abs(g - space) <= Math.max(2, space * 0.25))) {
+      staves.push({ top: five[0].start, bottom: five[4].end, space, left: five[0].left, right: five[0].right });
+      i += 5;
+    } else i++;
+  }
+  if (!staves.length) return null;
+  const column = (x, y0, y1) => { let n = 0; for (let y = y0; y <= y1; y++) n += dark[y * W + x]; return n / (y1 - y0 + 1); };
+  // pentagramas ligados por um traço vertical à esquerda formam um sistema (piano, coral)
+  const systems = [];
+  for (const staff of staves) {
+    const last = systems[systems.length - 1], above = last?.staves[last.staves.length - 1];
+    let joined = false;
+    if (above) for (let x = Math.max(0, staff.left - staff.space * 3); x <= staff.left + 3 && !joined; x++) joined = column(x | 0, above.bottom, staff.top) > 0.97;
+    if (joined) last.staves.push(staff); else systems.push({ staves: [staff] });
+  }
+  // barra de compasso: vai da 1ª à 5ª linha de todos os pentagramas e não passa muito delas (haste passa)
+  for (const sys of systems) {
+    const first = sys.staves[0], space = first.space;
+    const isBar = x => sys.staves.every(s => {
+      if (column(x, s.top, s.bottom) < 0.97) return false;
+      const out = Math.round(s.space * 0.8), alone = sys.staves.length === 1;
+      return !alone || (column(x, s.top - out - 2, s.top - 2) < 0.3 && column(x, s.bottom + 2, s.bottom + out + 2) < 0.3);
+    });
+    const bars = [];
+    for (let x = first.left + 1; x <= Math.min(W - 1, first.right + 2); x++) {
+      if (!isBar(x)) continue;
+      const last = bars[bars.length - 1];
+      if (last && x - last.end <= space * 1.6) last.end = x; // barra dupla ou final
+      else bars.push({ start: x, end: x });
+    }
+    const cuts = [Math.max(0, first.left - Math.round(space * 3))];
+    for (const bar of bars) if (bar.end - cuts[cuts.length - 1] > space * 6) cuts.push(bar.end + 1);
+    const end = Math.min(W, first.right + 3);
+    if (end - cuts[cuts.length - 1] > space * 6) cuts.push(end); else cuts[cuts.length - 1] = end;
+    const thick = x => bars.some(b => Math.abs(b.end + 1 - x) < 2 && b.end - b.start >= space * 0.4);
+    const dark2 = (x, y) => dark[Math.round(y) * W + Math.round(x)] === 1;
+    const run = (x, y, dx, dy) => { let n = 0; while (n < space * 2 && dark2(x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
+    // ponto: pequeno na largura e na altura (haste e cabeça de nota são maiores)
+    const dot = (x, y) => dark2(x, y) && run(x, y, 1, 0) + run(x, y, -1, 0) < space * 0.65 && run(x, y, 0, 1) + run(x, y, 0, -1) < space * 0.75;
+    const dots = (x0, x1) => {
+      for (let x = Math.max(1, x0 | 0); x < x1; x++) if (dot(x, first.top + space * 1.5) && dot(x, first.top + space * 2.5) && !dark2(x, first.top + space * 0.5) && !dark2(x, first.top + space * 3.5)) return true;
+      return false;
+    };
+    sys.measures = cuts.slice(1).map((x, i) => [cuts[i], x]);
+    sys.repeats = sys.measures.map(([x0, x1], i) => ({ re: thick(x1) && dots(x1 - space * 3, x1), rs: thick(x0) && dots(x0, x0 + space * 2.5) }));
+  }
+  // altura de cada sistema: entre dois, corta no maior vão em branco
+  const blankCut = (y0, y1) => {
+    let best = [(y0 + y1) >> 1, 0], run = 0;
+    for (let y = y0; y <= y1; y++) {
+      run = ink[y] < 2 ? run + 1 : 0;
+      if (run > best[1]) best = [y - (run >> 1), run];
+    }
+    return best[0];
+  };
+  systems.forEach((sys, i) => {
+    const first = sys.staves[0], lastStaff = sys.staves[sys.staves.length - 1], space = first.space;
+    if (i) { sys.top = blankCut(systems[i - 1].staves.at(-1).bottom, first.top); systems[i - 1].bottom = sys.top; }
+    else sys.top = Math.max(0, Math.round(first.top - space * 7));
+    if (i === systems.length - 1) {
+      let y = lastStaff.bottom, blank = 0;
+      while (y < H - 1 && blank < space * 2.5) blank = ink[++y] < 2 ? blank + 1 : 0;
+      sys.bottom = y;
+    }
+  });
+  // tira o branco de cima e de baixo
+  for (const sys of systems) {
+    while (sys.top < sys.staves[0].top && ink[sys.top] < 2) sys.top++;
+    while (sys.bottom > sys.top && ink[sys.bottom] < 2) sys.bottom--;
+  }
+  if (systems.length > 1) {
+    const room = Math.max(...systems.slice(1).map(x => x.staves[0].top - x.top));
+    systems[0].top = Math.max(systems[0].top, systems[0].staves[0].top - room);
+    while (systems[0].top < systems[0].staves[0].top && ink[systems[0].top] < 2) systems[0].top++;
+  }
+  return { systems, space: staves[0].space };
+}
+
+// PDF -> lista de compassos (cada um uma imagem) na ordem de leitura.
+async function scoreMeasures(file, width = 2000) {
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  const measures = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const found = analyzeScore(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    if (!found) continue;
+    found.systems.forEach(sys => sys.measures.forEach(([x0, x1], i) => {
+      const piece = document.createElement('canvas');
+      piece.width = x1 - x0; piece.height = sys.bottom - sys.top + 6;
+      const c = piece.getContext('2d');
+      c.fillStyle = '#fff'; c.fillRect(0, 0, piece.width, piece.height);
+      c.drawImage(canvas, x0, sys.top - 3, piece.width, piece.height, 0, 0, piece.width, piece.height);
+      measures.push({ canvas: piece, space: found.space, symbols: { ...(sys.repeats[i].rs && { rs: true }), ...(sys.repeats[i].re && { re: true }) } });
+      sys.ids = sys.ids || []; sys.ids[i] = measures.length - 1;
+    }));
+    // palavras da partitura (D.C., D.S., Fine, Coda, casas)
+    for (const item of (await page.getTextContent()).items) {
+      const [x, y] = pdfjsLib.Util.transform(viewport.transform, item.transform).slice(4);
+      const sys = found.systems.find(t => y >= t.top && y <= t.bottom);
+      if (!sys) continue;
+      const i = sys.measures.findIndex(([x0, x1]) => x >= x0 - found.space && x < x1 - found.space);
+      if (i < 0) continue;
+      const found2 = symbolFromText(item.str, y < sys.staves[0].top);
+      if (found2) Object.assign(measures[sys.ids[i]].symbols, found2);
+    }
+  }
+  return measures;
+}
+
+function symbolFromText(text, above) {
+  const t = text.trim();
+  if (/\bD\.?\s?C\.?(\s|$)/.test(t)) return { dc: true };
+  if (/\bD\.?\s?S\.?(\s|$)/.test(t)) return { ds: true };
+  if (/^(to|ao|al)\s+coda/i.test(t)) return { tocoda: true };
+  if (/^coda$/i.test(t)) return { coda: true };
+  if (above && /^(fine|fim)$/i.test(t)) return { fine: true };
+  if (above && /^[123]\.$/.test(t)) return { volta: +t[0] };
+  return null;
+}
+
+// Segue os símbolos e devolve a ordem em que os compassos são tocados.
+function unroll(marks, n) {
+  const m = i => marks[i] || {};
+  const find = k => { for (let i = 0; i < n; i++) if (m(i)[k]) return i; return -1; };
+  const order = [];
+  let i = 0, pass = 1, start = 0, jumped = false;
+  // quantas casas tem o trecho que começa aqui
+  const casas = from => {
+    let max = 2;
+    for (let j = from; j < n; j++) { if (j > from && m(j).rs) break; max = Math.max(max, m(j).volta || 0); }
+    return max;
+  };
+  while (i < n && order.length < 2000) {
+    const x = m(i);
+    if (x.rs && i !== start) { start = i; if (!jumped) pass = 1; }
+    if (x.volta && x.volta !== (jumped ? casas(start) : pass)) {
+      let j = i;
+      while (j < n - 1 && !m(j).re && !m(j + 1).volta) j++;
+      i = j + 1; continue;
+    }
+    order.push(i);
+    if (jumped && x.fine) break;
+    if (jumped && x.tocoda && find('coda') > i) { i = find('coda'); continue; }
+    if (x.re && !jumped && pass < casas(start)) { pass++; i = start; continue; }
+    if ((x.dc || x.ds) && !jumped) { jumped = true; i = x.ds ? Math.max(0, find('segno')) : 0; start = i; continue; }
+    if ((x.re || x.volta) && !m(i + 1).volta) { pass = 1; start = i + 1; }
+    i++;
+  }
+  return order;
+}
+
+const SYMBOLS = [['rs', '𝄆 Começo da repetição'], ['re', '𝄇 Fim da repetição (volta)'], ['v1', 'Casa 1'], ['v2', 'Casa 2'], ['v3', 'Casa 3'],
+  ['segno', '𝄋 Segno'], ['ds', 'D.S.: voltar ao Segno'], ['dc', 'D.C.: voltar ao início'], ['tocoda', 'Pular para o Coda'], ['coda', '𝄌 Coda'], ['fine', 'Fine: acaba aqui']];
+const BADGES = { rs: '𝄆', re: '𝄇', segno: '𝄋', ds: 'D.S.', dc: 'D.C.', tocoda: 'vai ao 𝄌', coda: '𝄌', fine: 'Fine' };
+
+async function openScore(c) {
+  closeViewer();
+  const song = c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  let list = [], order = [], cells = [], at = 0, playing = false, counting = 0, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
+  let zoom = +localStorage.getItem('zoomPartitura') || 1;
+  const bpm = () => Math.min(300, Math.max(20, +c.bpm || 80));
+  const tempos = () => +c.tempos || 4;
+  const save = () => DB.put('cifras', c);
+  const pages = h('div', { id: 'pages', class: 'score' }, h('p', {}, 'Separando os compassos…'));
+  const count = h('div', { id: 'count', hidden: true });
+  const info = h('span', { class: 'mute' });
+  const hint = h('div', { class: 'bar score-hint', hidden: true }, 'Toque num compasso para pôr ou tirar um símbolo.');
+  const playBtn = h('button', { class: 'primary' }, '▶');
+  const bpmLabel = h('b', {}, '');
+
+  const badges = () => cells.forEach((cell, i) => {
+    const x = c.simbolos[i] || {};
+    const text = Object.keys(BADGES).filter(k => x[k]).map(k => BADGES[k]).concat(x.volta ? `Casa ${x.volta}` : []).join(' ');
+    cell.querySelector('.badge')?.remove();
+    if (text) cell.append(h('span', { class: 'badge' }, text));
+  });
+  function show(scroll = true) {
+    cells.forEach(x => x.classList.remove('now'));
+    const cell = cells[order[at]];
+    info.textContent = cell ? `Compasso ${order[at] + 1} de ${list.length}` : '';
+    playBtn.textContent = playing ? '⏸' : '▶';
+    bpmLabel.textContent = `${bpm()} BPM`;
+    if (!cell) return;
+    cell.classList.add('now');
+    if (scroll) pages.scrollTo({ top: Math.max(0, cell.parentElement.offsetTop - pages.offsetTop - pages.clientHeight * 0.25), behavior: 'smooth' });
+  }
+  // junta compassos enquanto couberem e estica a linha até a largura da tela
+  function layout() {
+    const W = Math.min(pages.clientWidth, 900) - 12, k = 6.2 * zoom / list[0].space, rows = [];
+    let row = [], sum = 0;
+    list.forEach((m, i) => {
+      const w = m.canvas.width * k;
+      if (row.length && sum + w > W * 1.12) { rows.push([row, sum]); row = []; sum = 0; }
+      row.push(i); sum += w;
+    });
+    rows.push([row, sum]);
+    pages.replaceChildren(...rows.map(([ids, width], r) => {
+      const f = k * Math.min(W / width, r === rows.length - 1 ? 1 : 1.6);
+      return h('div', { class: 'score-row' }, ids.map(i => {
+        list[i].canvas.style.width = `${list[i].canvas.width * f}px`;
+        return cells[i] = h('div', { class: 'measure', onclick: () => tap(i) }, list[i].canvas);
+      }));
+    }));
+    badges(); show(false);
+  }
+  function refresh() { order = unroll(c.simbolos, list.length); at = Math.min(at, order.length - 1); badges(); show(false); }
+
+  function tap(i) {
+    if (!marking) { const k = order.indexOf(i); if (k >= 0) { at = k; next = performance.now() + 60000 / bpm() * tempos(); show(false); } return; }
+    const x = c.simbolos[i] || {};
+    const d = h('dialog', { class: 'song-dialog' });
+    const boxes = SYMBOLS.map(([key, label]) => {
+      const box = h('input', { type: 'checkbox', checked: key[0] === 'v' ? x.volta === +key[1] : !!x[key] });
+      if (key[0] === 'v') box.onchange = () => boxes.forEach(([k2, b]) => { if (k2[0] === 'v' && b !== box) b.checked = false; });
+      return [key, box, h('label', { class: 'check' }, box, label)];
+    });
+    d.onclose = () => d.remove();
+    d.append(h('h2', {}, `Compasso ${i + 1}`), ...boxes.map(b => b[2]),
+      h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => {
+        const value = {};
+        for (const [key, box] of boxes) if (box.checked) { if (key[0] === 'v') value.volta = +key[1]; else value[key] = true; }
+        c.simbolos = { ...c.simbolos, [i]: value };
+        if (!Object.keys(value).length) delete c.simbolos[i];
+        save(); refresh(); d.close();
+      } }, 'Salvar'), h('button', { onclick: () => d.close() }, 'Cancelar')));
+    document.body.append(d);
+    d.showModal();
+  }
+
+  const length = () => 60000 / bpm() * tempos();
+  function stop() {
+    playing = false; counting = 0; count.hidden = true; cancelAnimationFrame(raf); Metro.stop();
+    if (song && Player.id === song.id) Player.audio.pause();
+    show(false);
+  }
+  const clicks = () => { if (metro) Metro.start(bpm, tempos, () => {}); else Metro.stop(); };
+  const go = () => {
+    next = performance.now() + length(); clicks();
+    if (song) { Player.load(song); if (!at) Player.audio.currentTime = 0; Player.audio.play().catch(() => toast('Não consegui tocar o áudio.')); }
+    show();
+  };
+  const frame = now => {
+    if (!playing) return;
+    if (counting) {
+      if (now >= next) {
+        counting--; next += 60000 / bpm();
+        if (counting) { count.textContent = counting; Metro.sound(1); } else { count.hidden = true; go(); }
+      }
+    } else if (now >= next) {
+      if (at + 1 >= order.length) { stop(); at = 0; return; }
+      at++; next += length(); show();
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  playBtn.onclick = () => {
+    if (!list.length) return;
+    wakeAudio();
+    if (playing) return stop();
+    playing = true; counting = tempos(); next = performance.now() + 60000 / bpm();
+    count.textContent = counting; count.hidden = false; Metro.sound(2); show();
+    raf = requestAnimationFrame(frame);
+  };
+
+  const setZoom = d => { zoom = Math.min(2.2, Math.max(0.6, zoom + d)); localStorage.setItem('zoomPartitura', zoom); if (list.length) layout(); };
+  const setBpm = d => { c.bpm = String(Math.min(300, Math.max(20, bpm() + d))); save(); show(false); if (playing && !counting) clicks(); };
+  const markBtn = h('button', { onclick: () => { stop(); marking = !marking; markBtn.classList.toggle('on', marking); hint.hidden = !marking; } }, '🔁 Símbolos');
+  const metroBtn = h('button', { onclick: () => { wakeAudio(); metro = !metro; metroBtn.classList.toggle('on', metro); if (metro || !playing) clicks(); else Metro.stop(); } }, '⏱ Cliques');
+  const viewer = h('div', { id: 'viewer' },
+    h('div', { class: 'bar' },
+      h('button', { onclick: () => closeViewer() }, '←'),
+      h('b', { class: 'title' }, c.nome),
+      markBtn,
+      h('button', { onclick: async () => { stop(); const next2 = await editCifra(c); if (next2) openViewer(next2); } }, '✏️')),
+    hint, pages,
+    h('div', { class: 'bar controls' }, playBtn, h('button', { onclick: () => { stop(); at = 0; pages.scrollTop = 0; show(false); } }, '⏮'), info),
+    h('div', { class: 'bar tools' },
+      h('button', { onclick: () => setZoom(-0.15) }, 'A−'), h('button', { onclick: () => setZoom(0.15) }, 'A+'),
+      h('button', { onclick: () => setBpm(-2) }, '−'), bpmLabel, h('button', { onclick: () => setBpm(2) }, '+'),
+      metroBtn),
+    count);
+  document.body.append(viewer);
+  document.body.classList.add('viewing');
+  closeViewer = () => {
+    closed = true; stop(); viewer.remove(); document.body.classList.remove('viewing');
+    lock?.release().catch(() => {});
+    closeViewer = () => {};
+    if (window.current === 'repertorio') TABS.repertorio.render($('#tab-repertorio'));
+  };
+  try { list = await scoreMeasures(c.file); } catch (e) { console.error(e); }
+  if (closed) return;
+  if (!list.length) return pages.replaceChildren(h('p', {}, 'Não achei os compassos neste PDF. Ele precisa ser uma partitura gerada por computador, não uma foto escaneada.'));
+  if (!c.simbolos) { c.simbolos = {}; list.forEach((m, i) => { if (Object.keys(m.symbols).length) c.simbolos[i] = m.symbols; }); save(); }
+  order = unroll(c.simbolos, list.length);
+  layout();
   try { lock = await navigator.wakeLock?.request('screen'); } catch { /* a tela pode apagar */ }
 }
 

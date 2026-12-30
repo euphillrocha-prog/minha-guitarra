@@ -22,7 +22,7 @@ function editCifra(c, removeAsk, song) {
         if (!file) return;
         picked[key]?.reset();
         // foto e PDF são a mesma coisa (o arquivo da cifra): vale o último escolhido
-        if (key !== 'audio') picked[key === 'pdf' ? 'foto' : 'pdf']?.reset();
+        if (key !== 'audio') ['pdf', 'foto', 'partitura'].forEach(k => k !== key && picked[k]?.reset());
         picked[key] = { file, reset: () => { delete picked[key]; input.value = ''; text.textContent = `${icon} ${label}`; el.classList.remove('on'); } };
         text.textContent = `✅ ${file.name}`;
         el.classList.add('on');
@@ -42,7 +42,7 @@ function editCifra(c, removeAsk, song) {
       e.preventDefault();
       const nome = name.value.trim(), texto = area.value.replace(/\s+$/, '');
       if (!nome) return toast('Dê um nome para a música.');
-      const sheetFile = (picked.pdf || picked.foto)?.file;
+      const sheetFile = (picked.partitura || picked.pdf || picked.foto)?.file;
       const hasSheet = !!(c.id || sheetFile || texto.trim());
       if (!hasSheet && !song && !picked.audio) return toast('Escolha um áudio, uma foto, um PDF ou escreva a cifra.');
       save.disabled = true;
@@ -63,14 +63,19 @@ function editCifra(c, removeAsk, song) {
       const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
       result = { compassos: '64', ...c, id: c.id || uid(), nome, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
-      if (sheetFile) result.file = sheetFile;
+      if (sheetFile) {
+        result.file = sheetFile;
+        result.partitura = !!picked.partitura;
+        delete result.simbolos;
+      }
       await DB.put('cifras', result);
       d.close();
     } },
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
-      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file), 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
+      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
+      part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
       part('Foto da cifra', option('foto', '📷', has(c.file && !isPdf(c.file), 'a foto') || 'Escolher foto', 'image/*')),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
       part('Áudio da música', option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Escolher MP3 ou WAV', AUDIO_TYPES)),
@@ -94,6 +99,7 @@ const musicaIdOf = (c, song) => !!(c.musicaId || song);
 let closeViewer = () => {};
 
 async function openViewer(c) {
+  if (c.partitura) return openScore(c);
   closeViewer();
   // cifras enviadas antes desta versão: lê o PDF na primeira abertura
   if (c.texto === undefined && isPdf(c.file)) {

@@ -136,9 +136,7 @@ const TABS = {};
 function show(name) {
   if (!TABS[name]) name = backFromGoogle ? 'estudo' : 'repertorio'; // volta do login do Google vai para as aulas
   document.querySelectorAll('main section').forEach(s => (s.hidden = s.id !== 'tab-' + name));
-  $('#mais').hidden = true;
-  const inMore = !!$(`#mais [data-tab="${name}"]`);
-  document.querySelectorAll('#nav button, #mais button').forEach(b => b.classList.toggle('on', b.dataset.tab ? b.dataset.tab === name : inMore));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   if (window.current && window.current !== name) TABS[window.current].leave?.();
   window.current = name;
   location.hash = name;

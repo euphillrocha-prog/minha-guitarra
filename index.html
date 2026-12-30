@@ -155,10 +155,7 @@ a.button{display:inline-block;padding:8px 14px;border:1px solid var(--line);bord
 #nav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 2px;border:0;border-radius:0;background:none;color:#a9a9a9;font-size:12px;position:relative}
 #nav button.on{color:#fff}
 #nav button.on::before{content:"";position:absolute;top:-2px;left:8px;right:8px;height:4px;border-radius:2px;background:var(--acc)}
-#nav svg,#mais svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#mais{position:fixed;right:8px;bottom:calc(var(--nav) + 8px);display:flex;flex-direction:column;gap:4px;padding:6px;min-width:190px;background:#1d1715;border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px #000a;z-index:40}
-#mais button{display:flex;align-items:center;gap:12px;border:0;background:none;color:#a9a9a9;padding:10px 12px}
-#mais button.on{color:#fff;background:#3a2d27}
+#nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 /* dicionário */
 .dictionary{display:grid;gap:10px;align-items:start}
 @media(min-width:760px){.dictionary{grid-template-columns:330px 1fr}}
@@ -342,9 +339,9 @@ button.primary,.btn.primary,button.go,.play-all{background:var(--grad);border:0;
 #nav button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #nav button.on{background:#ffffff14;border-color:var(--acc);box-shadow:0 6px 14px -4px var(--acc)}
 #nav button.on::before{content:none}
-#mais{right:50%;transform:translateX(50%)}
 #tab-repertorio .person.new-song{flex:none;width:72px;padding:0;margin:0}
 .person b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.people{align-items:flex-start}
+@media(max-width:350px){#nav{gap:4px;padding:5px}#nav button{width:48px;height:48px}}
 </style>
 </head>
 <body>
@@ -363,15 +360,12 @@ button.primary,.btn.primary,button.go,.play-all{background:var(--grad);border:0;
   <section id="tab-repertorio"></section>
   <section id="tab-escala"></section>
 </main>
-<div id="mais" hidden>
-  <button data-tab="estudo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 8.5 12 13l9.500-4.5z"/><path d="M6.500 11v5c0 1.400 2.500 2.800 5.500 2.800s5.500-1.400 5.500-2.800v-5"/><path d="M21.500 9v6"/></svg><span>Estudo</span></button>
-  <button data-tab="escala"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/></svg><span>Escala</span></button>
-</div>
 <nav id="nav">
   <button data-tab="repertorio"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="17.500" r="3"/><path d="M11 17.500V4.500l8 2.500"/></svg><span>Repertório</span></button>
   <button data-tab="dicionario"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.500C10 5 7 4.500 3.500 5v13.500c3.500-.5 6.500 0 8.500 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500zM12 6.500V20"/></svg><span>Dicionário</span></button>
   <button data-tab="afinador"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 17a8.500 8.500 0 0 1 17 0"/><path d="m12 17 4-6"/><circle cx="12" cy="17" r="1.200"/></svg><span>Afinador</span></button>
-  <button id="btn-mais"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="5"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.600"/></svg><span>Mais</span></button>
+  <button data-tab="estudo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 8.5 12 13l9.500-4.5z"/><path d="M6.500 11v5c0 1.400 2.500 2.800 5.500 2.800s5.500-1.400 5.500-2.800v-5"/><path d="M21.500 9v6"/></svg><span>Estudo</span></button>
+  <button data-tab="escala"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/></svg><span>Escala</span></button>
 </nav>
 <div id="player" hidden></div>
 <div id="toast" hidden></div>
@@ -557,9 +551,7 @@ const TABS = {};
 function show(name) {
   if (!TABS[name]) name = backFromGoogle ? 'estudo' : 'repertorio'; // volta do login do Google vai para as aulas
   document.querySelectorAll('main section').forEach(s => (s.hidden = s.id !== 'tab-' + name));
-  $('#mais').hidden = true;
-  const inMore = !!$(`#mais [data-tab="${name}"]`);
-  document.querySelectorAll('#nav button, #mais button').forEach(b => b.classList.toggle('on', b.dataset.tab ? b.dataset.tab === name : inMore));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   if (window.current && window.current !== name) TABS[window.current].leave?.();
   window.current = name;
   location.hash = name;
@@ -4042,9 +4034,7 @@ Player.init();
 // tela travada: sem zoom de pinça (o iPhone ignora a regra do viewport)
 for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-document.querySelectorAll('#nav button[data-tab], #mais button').forEach(b => (b.onclick = () => { if (b.dataset.tab === 'repertorio') TABS.repertorio.author = null; show(b.dataset.tab); }));
-$('#btn-mais').onclick = e => { e.stopPropagation(); $('#mais').hidden = !$('#mais').hidden; };
-document.addEventListener('click', e => { if (!$('#mais').contains(e.target)) $('#mais').hidden = true; });
+document.querySelectorAll('#nav button').forEach(b => (b.onclick = () => { if (b.dataset.tab === 'repertorio') TABS.repertorio.author = null; show(b.dataset.tab); }));
 $('#btn-export').onclick = () => exportBackup();
 $('#inp-import').onchange = e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; };
 window.onhashchange = () => { const n = location.hash.slice(1); if (n !== window.current) show(n); };

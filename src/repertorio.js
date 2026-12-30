@@ -153,7 +153,7 @@ TABS.repertorio = {
       line.prepend(cover(who || NO_AUTHOR, photos.get(plainName(who)), 'thumb'));
       return line;
     };
-    const list = h('div', { class: 'songs' });
+    const list = h('div', { class: 'songs songs-card' });
     const fill = items => { list.replaceChildren(...items.map(row)); Player.mark(); };
 
     const group = this.author && groups.get(this.author);
@@ -180,20 +180,24 @@ TABS.repertorio = {
     this.author = null;
     Player.list = songs;
     const cards = [...groups.values()].sort((a, b) => (a.name === NO_AUTHOR) - (b.name === NO_AUTHOR) || a.name.localeCompare(b.name, 'pt-BR'));
-    const grid = h('div', { class: 'artists' }, cards.map(g => h('button', { class: 'artist', onclick: () => open(g.key) },
-      cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
+    const grid = h('div', { class: 'people' },
+      h('button', { class: 'person new-song', onclick: async () => saved(await editCifra({}), el) },
+        h('span', { class: 'plus' }, '+'), h('b', {}, 'Nova'), h('small', {}, 'música')),
+      cards.map(g => h('button', { class: 'person artist', title: g.name, onclick: () => open(g.key) },
+        cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
     const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Todas as músicas');
     const search = h('input', { type: 'search', class: 'search', placeholder: '🔍 Buscar música ou ministério', oninput: () => {
       const q = plainName(search.value);
       authorsTitle.hidden = grid.hidden = !!q;
+      list.hidden = false;
       songsTitle.textContent = q ? 'Resultados' : 'Todas as músicas';
       fill(entries.filter(e => plainName(e.nome + ' ' + authorOf(e)).includes(q)));
     } });
     el.replaceChildren(...[
-      h('h2', { class: 'greeting' }, 'Seu som,', h('br'), 'seu repertório'),
-      search,
-      h('button', { class: 'primary new-song', onclick: async () => saved(await editCifra({}), el) }, '+ Subir nova música'),
-      ...(entries.length ? [authorsTitle, grid, songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "Subir nova música".')])].filter(Boolean));
+      h('h2', { class: 'greeting' }, 'Seu louvor,', h('br'), 'sempre à mão'),
+      h('p', { class: 'tagline' }, 'Ensaie e toque sem complicação'),
+      search, authorsTitle, grid,
+      ...(entries.length ? [songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque no + para subir a primeira.')])]);
     fill(entries);
   },
   leave() { closeViewer(); this.author = null; },

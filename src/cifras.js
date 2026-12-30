@@ -9,7 +9,8 @@ const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name |
 function editCifra(c, removeAsk, song) {
   return new Promise(resolve => {
     let result = null;
-    const d = h('dialog', { class: 'song-dialog' });
+    const d = h('dialog', { class: 'song-dialog song-form' });
+    const part = (label, control) => h('div', { class: 'field' }, label, control);
     const name = h('input', { type: 'text', value: c.nome || song?.nome || '', placeholder: 'Nome da música', autocapitalize: 'sentences' });
     const picked = {};
     const option = (key, icon, label, accept) => {
@@ -29,9 +30,8 @@ function editCifra(c, removeAsk, song) {
       };
       return el;
     };
-    const area = h('textarea', { class: 'mono', wrap: 'off', spellcheck: false, hidden: !c.texto, placeholder: 'G            D\nAqui vai a sua letra' });
+    const area = h('textarea', { class: 'mono', wrap: 'off', spellcheck: false, placeholder: 'G            D\nAqui vai a sua letra' });
     area.value = c.texto || '';
-    const write = h('button', { type: 'button', class: 'option' + (c.texto ? ' on' : ''), onclick: () => { area.hidden = !area.hidden; if (!area.hidden) area.focus(); } }, '✍️ Colar ou escrever cifra');
     const has = (flag, label) => (flag ? `Trocar ${label}` : null);
     const tom = h('input', { type: 'text', value: c.tom || song?.tom || '', placeholder: 'Vazio = o app sugere' });
     const bpm = h('input', { type: 'number', min: 20, value: c.bpm || song?.bpm || '' , placeholder: '80' });
@@ -69,15 +69,14 @@ function editCifra(c, removeAsk, song) {
     } },
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
-      option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Áudio (MP3 ou WAV)', AUDIO_TYPES),
-      option('foto', '📷', has(c.file && !isPdf(c.file), 'a foto') || 'Foto da cifra', 'image/*'),
-      option('pdf', '📄', has(isPdf(c.file), 'o PDF') || 'PDF da cifra', 'application/pdf,.pdf'),
-      write, area,
-      h('details', {}, h('summary', { class: 'mute' }, 'Tom, BPM e compasso'),
-        h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
-        h('label', { class: 'field' }, 'BPM', bpm),
-        h('label', { class: 'field' }, 'Compasso', tempos)),
-      h('div', { class: 'row' }, save,
+      h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
+      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file), 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
+      part('Foto da cifra', option('foto', '📷', has(c.file && !isPdf(c.file), 'a foto') || 'Escolher foto', 'image/*')),
+      h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
+      part('Áudio da música', option('audio', '🎵', has(musicaIdOf(c, song), 'o áudio') || 'Escolher MP3 ou WAV', AUDIO_TYPES)),
+      h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
+      h('label', { class: 'field' }, 'Compasso', tempos),
+      h('div', { class: 'row actions-bar' }, save,
         h('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'),
         removeAsk ? h('button', { type: 'button', class: 'danger', style: 'margin-left:auto', onclick: async () => {
           if (!confirm(removeAsk)) return;

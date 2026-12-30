@@ -128,21 +128,48 @@ async function scoreMeasures(file, width = 2000) {
       const c = piece.getContext('2d');
       c.fillStyle = '#fff'; c.fillRect(0, 0, piece.width, piece.height);
       c.drawImage(canvas, x0, sys.top - 3, piece.width, piece.height, 0, 0, piece.width, piece.height);
-      measures.push({ canvas: piece, space: found.space, symbols: { ...(sys.repeats[i].rs && { rs: true }), ...(sys.repeats[i].re && { re: true }) } });
+      measures.push({ canvas: piece, space: found.space, symbols: { ...(sys.repeats[i].rs && { rs: true }), ...(sys.repeats[i].re && { re: true }) }, parts: [], chords: [] });
       sys.ids = sys.ids || []; sys.ids[i] = measures.length - 1;
     }));
     // palavras da partitura (D.C., D.S., Fine, Coda, casas)
     for (const item of (await page.getTextContent()).items) {
-      const [x, y] = pdfjsLib.Util.transform(viewport.transform, item.transform).slice(4);
+      const [, , c2, d2, x, y] = pdfjsLib.Util.transform(viewport.transform, item.transform);
       const sys = found.systems.find(t => y >= t.top && y <= t.bottom);
       if (!sys) continue;
       const i = sys.measures.findIndex(([x0, x1]) => x >= x0 - found.space && x < x1 - found.space);
       if (i < 0) continue;
-      const found2 = symbolFromText(item.str, y < sys.staves[0].top);
+      const above = y < sys.staves[0].top;
+      const size = Math.hypot(c2, d2), str = item.str.trim();
+      if (above && str && str.length <= 14) {
+        const m = measures[sys.ids[i]], left = sys.measures[i][0], top = sys.top - 3;
+        m.parts.push({ str, x0: x - left, x1: x - left + item.width * viewport.scale, y0: y - size * 0.8 - top, y1: y + size * 0.15 - top });
+      }
+      const found2 = symbolFromText(item.str, above);
       if (found2) Object.assign(measures[sys.ids[i]].symbols, found2);
     }
   }
+  for (const m of measures) m.chords = chordBoxes(m);
   return measures;
+}
+
+// Junta os pedaços de texto de um acorde (C + m7, B + bemol, C sobre F) numa caixa só.
+function chordBoxes({ parts, space, canvas }) {
+  const root = /^[A-G](?![a-zà-ú]{3})/;
+  const boxes = [];
+  for (const p of [...parts].sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0)) {
+    const height = p.y1 - p.y0;
+    const near = boxes.find(b => {
+      const overlap = Math.min(b.x1, p.x1) - Math.max(b.x0, p.x0);
+      const stacked = overlap > 0 && Math.abs((b.y0 + b.y1) - (p.y0 + p.y1)) / 2 > height * 0.6 && Math.min(Math.abs(p.y0 - b.y1), Math.abs(b.y0 - p.y1)) < height;
+      const beside = p.x0 - b.x1 < space * 0.45 && p.y0 < b.y1 && p.y1 > b.y0 && !root.test(p.str);
+      return stacked || beside;
+    });
+    if (near) Object.assign(near, { x0: Math.min(near.x0, p.x0), x1: Math.max(near.x1, p.x1), y0: Math.min(near.y0, p.y0), y1: Math.max(near.y1, p.y1) });
+    else if (root.test(p.str)) boxes.push({ ...p });
+  }
+  const pad = space * 0.2, pct = (v, total) => `${(Math.max(0, v) / total * 100).toFixed(2)}%`;
+  return boxes.sort((a, b) => a.x0 - b.x0).map(b => ({ left: pct(b.x0 - pad, canvas.width), top: pct(b.y0 - pad, canvas.height),
+    width: pct(b.x1 - b.x0 + 2 * pad, canvas.width), height: pct(b.y1 - b.y0 + 2 * pad, canvas.height) }));
 }
 
 function symbolFromText(text, above) {
@@ -211,14 +238,27 @@ async function openScore(c) {
     cell.querySelector('.badge')?.remove();
     if (text) cell.append(h('span', { class: 'badge' }, text));
   });
+  // marca só o acorde da vez; compasso sem acorde mantém o anterior
+  function markChord(part = 0) {
+    let k = at, mine = list[order[k]]?.chords, index = mine?.length ? Math.min(mine.length - 1, Math.floor(part * mine.length)) : -1;
+    while (index < 0 && k > 0) { k--; mine = list[order[k]].chords; index = mine.length - 1; }
+    const key = index < 0 ? '' : `${order[k]}:${index}`;
+    const old = pages.querySelector('.chord-mark');
+    if (old?.dataset.key === key) return;
+    old?.remove();
+    if (!key) return;
+    const mark = h('div', { class: 'chord-mark' });
+    Object.assign(mark.style, mine[index]);
+    mark.dataset.key = key;
+    cells[order[k]].append(mark);
+  }
   function show(scroll = true) {
-    cells.forEach(x => x.classList.remove('now'));
     const cell = cells[order[at]];
     info.textContent = cell ? `Compasso ${order[at] + 1} de ${list.length}` : '';
     playBtn.textContent = playing ? '⏸' : '▶';
     tempo.show(bpm());
     if (!cell) return;
-    cell.classList.add('now');
+    markChord();
     if (scroll) pages.scrollTo({ top: Math.max(0, cell.parentElement.offsetTop - pages.offsetTop - pages.clientHeight * 0.25), behavior: 'smooth' });
   }
   // junta compassos enquanto couberem e estica a linha até a largura da tela
@@ -286,7 +326,7 @@ async function openScore(c) {
     } else if (now >= next) {
       if (at + 1 >= order.length) { stop(); at = 0; return; }
       at++; next += length(); show();
-    }
+    } else markChord(1 - (next - now) / length());
     raf = requestAnimationFrame(frame);
   };
   playBtn.onclick = () => {

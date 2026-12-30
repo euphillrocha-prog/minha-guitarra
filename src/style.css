@@ -60,16 +60,14 @@ body.viewing{overflow:hidden}body.viewing #player{display:none}
 .sheet .label{color:var(--mute);font-weight:700;text-transform:uppercase;font-size:.8em;margin:.6em 0 .2em}
 .sheet pre{font-size:.75em;line-height:1.25}
 .ln{margin-bottom:.45em;padding:2px 6px;border-left:3px solid transparent;border-radius:6px}
-.ln.now{background:#2a2418;border-left-color:var(--acc)}
 .ln.next{outline:2px dashed var(--acc)}
 .word{display:inline-block;vertical-align:bottom;white-space:pre}
 .seg{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:bottom}
 .lyr{white-space:pre;color:var(--text)}
-.lyr.sung{color:var(--acc);font-weight:600;text-shadow:0 0 12px #f2a93b55}
 .sheet .chord{background:none;border:none;padding:0 .35em 0 0;border-radius:4px;color:var(--acc);font-weight:700;font-size:1em;line-height:1.35;min-height:1.35em;white-space:pre}
 .sheet .ln>.chord{margin-right:1em}
 .sheet .chord.filler{color:var(--mute)}
-.sheet .chord.active{background:var(--acc);color:#1b1305;padding:0 .35em}
+.sheet .chord.active{background:var(--ok);color:#06210f;padding:0 .35em}
 .marking .ln{cursor:pointer}
 .mark-bar{border-top:1px solid var(--line)}
 .mark-bar .big{flex:1 1 100%;padding:14px;font-size:17px}
@@ -258,7 +256,7 @@ input,select,textarea,textarea.mono,.tuner select,.panel select,.panel input{fon
 .score-row{display:flex;align-items:flex-start;margin-bottom:10px;max-width:900px}
 .measure{position:relative;line-height:0}
 .measure canvas{display:block;max-width:none}
-.measure.now::after{content:'';position:absolute;inset:0;background:rgba(255,205,0,.32)}
+.chord-mark{position:absolute;background:rgba(34,197,94,.4);box-shadow:0 0 0 2px #16a34a;border-radius:4px;pointer-events:none}
 .measure .badge{position:absolute;top:0;right:2px;z-index:1;background:#f07427;color:#fff;font:700 11px/1.6 system-ui;border-radius:4px;padding:0 4px;white-space:nowrap}
 .score-hint{color:#f07427}
 .check{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}

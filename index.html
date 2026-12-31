@@ -386,6 +386,14 @@ header h1{font-size:16px}
 .found em{font-style:normal;color:var(--acc);font-size:14px;flex:none}
 .web-box h3{margin:0}
 .song-form>input[type=search]{width:100%;margin-bottom:12px;flex:none}
+/* início: autores em quadrados grandes e músicas recentes */
+.home-actions{display:flex;gap:10px;margin:12px 0 4px}
+.home-actions button{flex:1}
+.author-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+.tile{display:flex;flex-direction:column;gap:2px;background:none;border:0;padding:0;margin:0;text-align:left;min-width:0}
+.tile .cover{width:100%;aspect-ratio:1;border-radius:22px;font-size:44px;margin-bottom:6px;box-shadow:0 10px 24px #0006}
+.tile b{font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tile small{font-size:12px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -4577,27 +4585,28 @@ TABS.repertorio = {
     this.author = null;
     Player.list = songs;
     const cards = [...groups.values()].sort((a, b) => (a.name === NO_AUTHOR) - (b.name === NO_AUTHOR) || a.name.localeCompare(b.name, 'pt-BR'));
-    const grid = h('div', { class: 'people' },
-      h('button', { class: 'person new-song', onclick: async () => saved(await editCifra({}), el) },
-        h('span', { class: 'plus' }, '+'), h('b', {}, 'Nova'), h('small', {}, 'música')),
-      h('button', { class: 'person new-song find-song', onclick: () => searchSong(el) },
-        h('span', { class: 'plus' }, '🔍'), h('b', {}, 'Pesquisar'), h('small', {}, 'na web')),
-      cards.map(g => h('button', { class: 'person artist', title: g.name, onclick: () => open(g.key) },
-        cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
-    const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Todas as músicas');
+    const actions = h('div', { class: 'home-actions' },
+      h('button', { class: 'primary new-song', onclick: async () => saved(await editCifra({}), el) }, '+ Nova música'),
+      h('button', { class: 'find-song', onclick: () => searchSong(el) }, '🔍 Pesquisar'));
+    // autores em destaque: quadrados grandes, dois por linha
+    const grid = h('div', { class: 'author-grid' }, cards.map(g => h('button', { class: 'tile', title: g.name, onclick: () => open(g.key) },
+      cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
+    // o começo do código de cada música é a hora em que ela foi cadastrada
+    const added = e => parseInt((e.cifra?.id || e.song.id).slice(0, 8), 36) || 0;
+    const recent = [...entries].sort((a, b) => added(b) - added(a)).slice(0, 10);
+    const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Mais recentes');
     const search = h('input', { type: 'search', class: 'search', placeholder: '🔍 Buscar música ou ministério', oninput: () => {
       const q = plainName(search.value);
-      authorsTitle.hidden = grid.hidden = !!q;
-      list.hidden = false;
-      songsTitle.textContent = q ? 'Resultados' : 'Todas as músicas';
-      fill(entries.filter(e => plainName(e.nome + ' ' + authorOf(e)).includes(q)));
+      actions.hidden = authorsTitle.hidden = grid.hidden = !!q;
+      songsTitle.textContent = q ? 'Resultados' : 'Mais recentes';
+      fill(q ? entries.filter(e => plainName(e.nome + ' ' + authorOf(e)).includes(q)) : recent);
     } });
     el.replaceChildren(...[
       h('h2', { class: 'greeting' }, 'Seu louvor,', h('br'), 'sempre à mão'),
       h('p', { class: 'tagline' }, 'Ensaie e toque sem complicação'),
-      search, authorsTitle, grid,
-      ...(entries.length ? [songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque no + para subir a primeira.')])]);
-    fill(entries);
+      search, actions,
+      ...(entries.length ? [authorsTitle, grid, songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "+ Nova música" para subir a primeira.')])]);
+    fill(recent);
   },
   leave() { closeViewer(); this.author = null; },
 };

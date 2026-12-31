@@ -175,27 +175,28 @@ TABS.repertorio = {
     this.author = null;
     Player.list = songs;
     const cards = [...groups.values()].sort((a, b) => (a.name === NO_AUTHOR) - (b.name === NO_AUTHOR) || a.name.localeCompare(b.name, 'pt-BR'));
-    const grid = h('div', { class: 'people' },
-      h('button', { class: 'person new-song', onclick: async () => saved(await editCifra({}), el) },
-        h('span', { class: 'plus' }, '+'), h('b', {}, 'Nova'), h('small', {}, 'música')),
-      h('button', { class: 'person new-song find-song', onclick: () => searchSong(el) },
-        h('span', { class: 'plus' }, '🔍'), h('b', {}, 'Pesquisar'), h('small', {}, 'na web')),
-      cards.map(g => h('button', { class: 'person artist', title: g.name, onclick: () => open(g.key) },
-        cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
-    const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Todas as músicas');
+    const actions = h('div', { class: 'home-actions' },
+      h('button', { class: 'primary new-song', onclick: async () => saved(await editCifra({}), el) }, '+ Nova música'),
+      h('button', { class: 'find-song', onclick: () => searchSong(el) }, '🔍 Pesquisar'));
+    // autores em destaque: quadrados grandes, dois por linha
+    const grid = h('div', { class: 'author-grid' }, cards.map(g => h('button', { class: 'tile', title: g.name, onclick: () => open(g.key) },
+      cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
+    // o começo do código de cada música é a hora em que ela foi cadastrada
+    const added = e => parseInt((e.cifra?.id || e.song.id).slice(0, 8), 36) || 0;
+    const recent = [...entries].sort((a, b) => added(b) - added(a)).slice(0, 10);
+    const authorsTitle = h('h3', {}, 'Autores e ministérios'), songsTitle = h('h3', {}, 'Mais recentes');
     const search = h('input', { type: 'search', class: 'search', placeholder: '🔍 Buscar música ou ministério', oninput: () => {
       const q = plainName(search.value);
-      authorsTitle.hidden = grid.hidden = !!q;
-      list.hidden = false;
-      songsTitle.textContent = q ? 'Resultados' : 'Todas as músicas';
-      fill(entries.filter(e => plainName(e.nome + ' ' + authorOf(e)).includes(q)));
+      actions.hidden = authorsTitle.hidden = grid.hidden = !!q;
+      songsTitle.textContent = q ? 'Resultados' : 'Mais recentes';
+      fill(q ? entries.filter(e => plainName(e.nome + ' ' + authorOf(e)).includes(q)) : recent);
     } });
     el.replaceChildren(...[
       h('h2', { class: 'greeting' }, 'Seu louvor,', h('br'), 'sempre à mão'),
       h('p', { class: 'tagline' }, 'Ensaie e toque sem complicação'),
-      search, authorsTitle, grid,
-      ...(entries.length ? [songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque no + para subir a primeira.')])]);
-    fill(entries);
+      search, actions,
+      ...(entries.length ? [authorsTitle, grid, songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "+ Nova música" para subir a primeira.')])]);
+    fill(recent);
   },
   leave() { closeViewer(); this.author = null; },
 };

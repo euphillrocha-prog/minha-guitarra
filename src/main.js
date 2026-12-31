@@ -4,6 +4,18 @@ Player.init();
 for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 document.querySelectorAll('#nav button').forEach(b => (b.onclick = () => { if (b.dataset.tab === 'repertorio') TABS.repertorio.folder = null; show(b.dataset.tab); }));
+// tema claro ou escuro, escolhido no botão do topo
+function theme(light) {
+  document.documentElement.classList.toggle('claro', light);
+  $('#btn-theme').textContent = light ? '🌙' : '☀️';
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f7f3ef' : '#141110';
+}
+theme(localStorage.getItem('tema') === 'claro');
+$('#btn-theme').onclick = () => {
+  const light = !document.documentElement.classList.contains('claro');
+  localStorage.setItem('tema', light ? 'claro' : 'escuro');
+  theme(light);
+};
 $('#btn-export').onclick = () => exportBackup();
 $('#inp-import').onchange = e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; };
 window.onhashchange = () => { const n = location.hash.slice(1); if (n !== window.current) show(n); };

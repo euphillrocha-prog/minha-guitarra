@@ -451,3 +451,30 @@ body.convidado .owner{display:none}
 .song-form .upload{text-align:center}
 .upload-menu{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .upload-menu[hidden]{display:none}
+
+/* ---------- tema claro ---------- */
+html.claro{color-scheme:light;--bg:#f7f3ef;--card:#fff;--line:#ded3ca;--text:#221b16;--mute:#6f625a;--acc:#b85000;--ok:#137a48;--bad:#c2321f}
+html.claro body{background:radial-gradient(130% 55% at 15% 0,#ffc58a 0,#ffe0c466 40%,transparent 70%),var(--bg);background-attachment:fixed}
+html.claro #viewer{background:var(--bg)}
+html.claro :is(button.primary,.btn.primary,.chip.on,.dots .n2,.tab .col.on,.tab .col.on b,#toast){color:#fff}
+html.claro :is(button.primary,.btn.primary,button.go,.play-all){color:#1d0d03}
+html.claro :is(.card,.songs-card,.folder,.author-grid .tile,.home-actions .find-song){background:#fff;border-color:var(--line)}
+html.claro #tab-repertorio input.search,html.claro .play-all.ghost-all{background:#fff;border-color:var(--line)}
+html.claro .songs-card .list-row{border-color:var(--line)}
+html.claro #nav{background:#fffffff0;border-color:var(--line);box-shadow:0 10px 30px #5a3a2030}
+html.claro #nav button{color:#6f625a;background:none;border-color:var(--line)}
+html.claro #nav button.on{color:var(--acc);background:#fff1e4;border-color:var(--acc)}
+html.claro :is(pre,.tab,.tab .col b){background:#f0e9e2}
+html.claro .tab .col.on b{background:var(--acc)}
+html.claro .tab .col span{background-image:linear-gradient(#b9aca2,#b9aca2)}
+html.claro .tuner{background:#fff}
+html.claro .level{background:#ded3ca}
+html.claro .dot{background:#3a302a;color:#fff}
+html.claro .dot.root{background:var(--acc)}
+html.claro .dot.target{background:var(--ok);color:#fff}
+html.claro .fret td:first-child{border-right-color:#b9aca2}
+html.claro .fret td.nut{border-right-color:#4a3f37}
+html.claro .cal .has{background:#ffe6cc}
+html.claro .photo-list button{color:#fff}
+html.claro dialog::backdrop{background:#0006}
+.theme-btn{min-width:32px}

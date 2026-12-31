@@ -302,9 +302,10 @@ async function openViewer(c, opts = {}) {
     pages.style.fontSize = font + 'px';
     if (original) return drawOriginal();
     const nodes = parseSheet(c.texto).map(b => {
-      if (b.type === 'gap') return h('div', { class: 'gap' });
-      if (b.type === 'label') return h('div', { class: 'label' }, b.text);
-      if (b.type === 'tab') return h('pre', {}, b.text);
+      const at = el => { el.block = b; return el; };
+      if (b.type === 'gap') return at(h('div', { class: 'gap' }));
+      if (b.type === 'label') return at(h('div', { class: 'label' }, b.text));
+      if (b.type === 'tab') return at(h('pre', {}, b.text));
       const el = h('div', { class: 'ln' });
       if (b.type === 'chords') el.append(...b.chords.map(chordButton));
       else {
@@ -314,10 +315,61 @@ async function openViewer(c, opts = {}) {
             h('span', { class: 'lyr' }, p.text))))));
       }
       lines.push(el);
-      return el;
+      return at(el);
     });
     pages.replaceChildren(...nodes);
     locate();
+  }
+
+  // ----- tablatura de solo: segurar o dedo na cifra -----
+  async function writeText(rows) {
+    const y = pages.scrollTop;
+    c.texto = rows.join('\n');
+    await save(); await draw();
+    touched = Date.now(); pages.scrollTop = y;
+  }
+  function holdMenu(el) {
+    if (original || document.querySelector('dialog')) return;
+    stopRoll();
+    if (song && loaded()) audio.pause();
+    const block = el?.block, rows = c.texto.replace(/\r/g, '').split('\n');
+    const d = h('dialog', { class: 'song-dialog solo-menu' });
+    d.onclose = () => d.remove();
+    const item = (label, fn) => h('button', { onclick: () => { d.close(); fn(); } }, label);
+    // põe a tablatura entre as linhas, separada por uma linha em branco
+    const insert = at => tabEditor(null, tab => {
+      const next = [...rows];
+      next.splice(at, 0, ...(at > 0 && next[at - 1].trim() ? [''] : []), ...tab, ...(next[at]?.trim() ? [''] : []));
+      return writeText(next);
+    });
+    const items = [];
+    if (block?.type === 'tab') {
+      const count = block.to - block.from + 1, cols = count === 6 && soloCols(rows.slice(block.from, block.to + 1));
+      if (cols) items.push(item('✏️ Editar esta tablatura', () => tabEditor(cols, tab => { const next = [...rows]; next.splice(block.from, count, ...tab); return writeText(next); })));
+      items.push(item('🗑 Apagar esta tablatura', () => { if (confirm('Apagar esta tablatura?')) { const next = [...rows]; next.splice(block.from, count);
+        if (block.from && !next[block.from - 1].trim() && !next[block.from]?.trim()) next.splice(block.from, 1); // não deixa linha em branco sobrando
+        writeText(next); } }));
+    }
+    items.push(item('🎸 Inserir tablatura aqui embaixo', () => insert(block ? block.to + 1 : rows.length)));
+    if (block) items.push(item('Inserir tablatura aqui em cima', () => insert(block.from)));
+    d.append(...items, item('Cancelar', () => {}));
+    document.body.append(d);
+    d.showModal();
+  }
+  function watchHold() {
+    let timer = 0, x = 0, y = 0, held = false;
+    const cancel = () => { clearTimeout(timer); timer = 0; };
+    const blockAt = target => { let el = target; while (el && el.parentNode !== pages) el = el.parentNode; return el; };
+    pages.addEventListener('pointerdown', e => {
+      held = false; cancel(); x = e.clientX; y = e.clientY;
+      const el = blockAt(e.target);
+      timer = setTimeout(() => { held = true; holdMenu(el); }, 550);
+    });
+    pages.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) cancel(); });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) pages.addEventListener(type, cancel);
+    pages.addEventListener('contextmenu', e => { if (original) return; e.preventDefault(); cancel(); holdMenu(blockAt(e.target)); });
+    // depois de segurar, soltar o dedo não abre o acorde
+    pages.addEventListener('click', e => { if (held) { e.stopPropagation(); held = false; } }, true);
   }
 
   async function drawOriginal() {
@@ -610,6 +662,7 @@ async function openViewer(c, opts = {}) {
     if (window.current === 'repertorio') TABS.repertorio.render($('#tab-repertorio'));
   };
 
+  watchHold();
   await draw();
   if (closed) return;
   pages.scrollTop = opts.scroll || 0;
@@ -624,4 +677,69 @@ async function openViewer(c, opts = {}) {
   last = performance.now();
   raf = requestAnimationFrame(frame);
   try { lock = await navigator.wakeLock?.request('screen'); } catch { /* a tela pode apagar */ }
+}
+
+// ---------- Editor de tablatura: toque na corda e digite a casa ----------
+const SOLO_STRINGS = ['e', 'B', 'G', 'D', 'A', 'E'];
+// 6 linhas de texto → colunas (cada coluna tem o que se toca em cada corda)
+function soloCols(rows) {
+  if (rows.length !== 6 || !rows.every(r => r.includes('|'))) return null;
+  const body = rows.map(r => r.slice(r.indexOf('|') + 1).replace(/\|\s*$/, '').trimEnd());
+  const width = Math.max(...body.map(r => r.length)), cols = [];
+  const used = i => body.some(r => i < r.length && r[i] !== '-' && r[i] !== ' ');
+  for (let i = 0; i < width; i++) {
+    if (!used(i)) continue;
+    let j = i;
+    while (j < width && used(j)) j++;
+    cols.push(body.map(r => r.slice(i, j).replace(/[- ]/g, '')));
+    i = j;
+  }
+  return cols;
+}
+function soloRows(cols) {
+  const widths = cols.map(col => Math.max(1, ...col.map(v => v.length)));
+  return SOLO_STRINGS.map((name, s) => `${name}|--${cols.map((col, i) => col[s].padEnd(widths[i], '-')).join('--')}--|`);
+}
+function tabEditor(cols, save) {
+  cols = cols?.length ? cols.map(col => [...col]) : [];
+  let row = 0, at = 0;
+  const empty = () => ['', '', '', '', '', ''];
+  const grid = h('div', { class: 'solo-grid' });
+  const draw = () => {
+    while (cols.length < Math.max(8, at + 2)) cols.push(empty());
+    grid.replaceChildren(
+      h('div', { class: 'solo-col' }, SOLO_STRINGS.map(n => h('b', {}, n))),
+      ...cols.map((col, i) => h('div', { class: 'solo-col' }, col.map((v, s) =>
+        h('button', { type: 'button', class: i === at && s === row ? 'on' : '', onclick: () => { row = s; at = i; draw(); } }, v || '–')))));
+    grid.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  const type = ch => {
+    const v = cols[at][row];
+    if (ch === '|') cols[at] = cols[at].map(() => '|');
+    else if (v.length < 6) cols[at][row] = (v === '|' ? '' : v) + ch;
+    draw();
+  };
+  const key = (label, fn) => h('button', { type: 'button', onclick: fn }, label);
+  const erase = () => {
+    if (cols[at][row] === '|') cols[at] = empty();
+    else if (cols[at][row]) cols[at][row] = cols[at][row].slice(0, -1);
+    else if (at) at--;
+    draw();
+  };
+  const d = h('dialog', { class: 'song-dialog song-form' });
+  d.onclose = () => d.remove();
+  d.append(h('h2', {}, 'Tablatura do solo'),
+    h('p', { class: 'mute' }, 'Toque na corda e digite a casa. "Próxima" passa para a nota seguinte.'),
+    grid,
+    h('div', { class: 'solo-keys' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map(n => key(n, () => type(n))),
+      ['h', 'p', '/', '\\', 'b', 'r', '~', 'x', '|'].map(n => key(n, () => type(n))), key('⌫', erase)),
+    h('div', { class: 'row' }, key('◀ Anterior', () => { at = Math.max(0, at - 1); draw(); }), key('Próxima ▶', () => { at++; draw(); })),
+    h('div', { class: 'row' }, h('button', { class: 'go', type: 'button', onclick: async () => {
+      const used = cols.filter(col => col.some(Boolean));
+      if (!used.length) return toast('Digite pelo menos uma nota.');
+      d.close(); await save(soloRows(used));
+    } }, 'Salvar'), key('Cancelar', () => d.close())));
+  document.body.append(d);
+  draw();
+  d.showModal();
 }

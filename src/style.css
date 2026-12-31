@@ -399,3 +399,15 @@ header h1{font-size:16px}
 .author-grid .tile .cover{grid-row:span 2;width:52px;font-size:18px;border-radius:12px;margin:0;box-shadow:none}
 .author-grid .tile b{align-self:end;-webkit-line-clamp:1}
 .author-grid .tile small{align-self:start}
+/* tablatura de solo */
+#viewer #pages.sheet{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sheet pre{overflow-x:auto}
+.solo-menu button{display:block;width:100%;margin:8px 0}
+.solo-grid{display:flex;overflow-x:auto;padding:4px 0 10px}
+.solo-col{display:flex;flex-direction:column;flex:none;gap:2px}
+.solo-col b,.solo-col button{height:34px;min-height:0;width:38px;padding:0;display:flex;align-items:center;justify-content:center;font:600 15px ui-monospace,Menlo,monospace;border-radius:6px}
+.solo-col b{width:22px;color:var(--mute)}
+.solo-col button{background:none;border:1px solid var(--line)}
+.solo-col button.on{border-color:var(--acc);background:#ff8c2a33}
+.solo-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.solo-keys button{padding:0;height:42px;font-size:18px}

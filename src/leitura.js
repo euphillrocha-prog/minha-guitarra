@@ -66,31 +66,32 @@ function parseSheet(text) {
   const blocks = [];
   const tokens = l => [...l.matchAll(/\S+/g)].map(m => ({ pos: m.index, text: m[0], chord: isChord(m[0]) }));
   for (let i = 0; i < lines.length; i++) {
+    const from = i, add = b => blocks.push({ ...b, from, to: i });
     let line = lines[i].replace(/\s+$/, '');
-    if (!line.trim()) { blocks.push({ type: 'gap' }); continue; }
+    if (!line.trim()) { add({ type: 'gap' }); continue; }
     if (/^\s*tom\s*:\s*[A-G][#b]?m?\s*$/i.test(line)) continue; // o tom aparece em Ajustes, já transposto
     if (TAB_RE.test(line)) {
       const tab = [line];
       while (i + 1 < lines.length && TAB_RE.test(lines[i + 1])) tab.push(lines[++i]);
-      blocks.push({ type: 'tab', text: tab.join('\n') });
+      add({ type: 'tab', text: tab.join('\n') });
       continue;
     }
-    if (SECTION_RE.test(line)) { blocks.push({ type: 'label', text: line.trim() }); continue; }
+    if (SECTION_RE.test(line)) { add({ type: 'label', text: line.trim() }); continue; }
     const label = line.match(LABEL_RE);
     if (label) {
-      blocks.push({ type: 'label', text: label[1].replace(/^\[|\]$|:$/g, '') });
+      add({ type: 'label', text: label[1].replace(/^\[|\]$|:$/g, '') });
       line = ' '.repeat(label[0].length) + line.slice(label[0].length);
       if (!line.trim()) continue;
     }
     if (isChordLine(line)) {
       const next = (lines[i + 1] || '').replace(/\s+$/, '');
       if (next.trim() && !isChordLine(next) && !TAB_RE.test(next) && !LABEL_RE.test(next) && !SECTION_RE.test(next)) {
-        blocks.push({ type: 'line', lyric: next, chords: tokens(line) });
         i++;
+        add({ type: 'line', lyric: next, chords: tokens(line) });
       } else {
-        blocks.push({ type: 'chords', chords: tokens(line.trim()) });
+        add({ type: 'chords', chords: tokens(line.trim()) });
       }
-    } else blocks.push({ type: 'line', lyric: line, chords: [] });
+    } else add({ type: 'line', lyric: line, chords: [] });
   }
   return blocks;
 }

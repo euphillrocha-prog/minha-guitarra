@@ -411,3 +411,10 @@ header h1{font-size:16px}
 .solo-col button.on{border-color:var(--acc);background:#ff8c2a33}
 .solo-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .solo-keys button{padding:0;height:42px;font-size:18px}
+/* pasta de músicas no dia da escala */
+.day-folder{margin:8px 0}
+.day-folder summary{font-weight:700;padding:6px 0;cursor:pointer}
+.day-folder>div{max-height:45vh;overflow-y:auto}
+.day-song{display:block;width:100%;text-align:left;margin:6px 0}
+#tab-escala .card.item{flex-wrap:wrap}
+#tab-escala .card.item>.grow{flex-basis:100%}

@@ -276,12 +276,12 @@ async function openViewer(c, opts = {}) {
     catch (e) { console.error(e); }
   }
   // com vídeo do YouTube, ele faz o papel da música (um áudio enviado antes continua guardado)
-  // o vídeo começa fechado: sem ele, o ▶ só rola a cifra pelo BPM
+  // o vídeo tem o play dele; o ▶ de baixo só rola a cifra, um não mexe no outro
   const video = c.youtube && opts.video ? ytPlayer(c.youtube.id) : null;
-  const song = video ? { id: 'yt:' + c.youtube.id } : c.musicaId ? await DB.get('musicas', c.musicaId) : null;
-  const audio = video || Player.audio;
-  const loaded = () => !!video || Player.id === song.id;
-  const load = () => { if (!video) Player.load(song); };
+  const song = !video && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const audio = Player.audio;
+  const loaded = () => Player.id === song.id;
+  const load = () => Player.load(song);
   let original = !c.texto?.trim(), shift = c.transp || 0, font = +localStorage.getItem('fonte') || 16;
   let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0;
   let raf = 0, auto = 0, part = 0, timer = 0, touched = 0, lock = null, lines = [], current = null, url, closed = false;
@@ -586,7 +586,7 @@ async function openViewer(c, opts = {}) {
     panel.replaceChildren(...[
       h('div', { class: 'row' }, step(metro ? '⏹ Desligar metrônomo' : '▶ Ligar metrônomo', () => { wakeAudio(); setMetro(!metro); }), step('👆 Toque no ritmo', tapTempo)),
       h('div', { class: 'row nowrap' }, 'BPM', slider, number),
-      song ? h('p', { class: 'mute' }, c.bpmMusica ? `A música tem ${c.bpmMusica} BPM (estimado). Você está a ${Math.round(audio.playbackRate * 100)}% da velocidade.` : video ? 'Use "Toque no ritmo" junto com o vídeo para o app saber o BPM dele.' : 'Descobrindo o BPM da música… Se não conseguir, use "Toque no ritmo".') : null,
+      song ? h('p', { class: 'mute' }, c.bpmMusica ? `A música tem ${c.bpmMusica} BPM (estimado). Você está a ${Math.round(audio.playbackRate * 100)}% da velocidade.` : 'Descobrindo o BPM da música… Se não conseguir, use "Toque no ritmo".') : null,
       song && c.bpmMusica ? h('div', { class: 'row' },
         step('Velocidade original', () => setBpm(c.bpmMusica)),
         step('BPM errado: é o dobro', () => { c.bpmMusica = limit(c.bpmMusica * 2); setBpm(c.bpmMusica); }),
@@ -675,7 +675,7 @@ async function openViewer(c, opts = {}) {
     document.body.classList.remove('viewing');
     document.removeEventListener('keydown', onKey);
     if (video) video.destroy();
-    else if (song && Player.id === song.id) { audio.pause(); audio.playbackRate = +Player.speed.value; }
+    if (song && Player.id === song.id) { audio.pause(); audio.playbackRate = +Player.speed.value; }
     lock?.release().catch(() => {});
     if (url) URL.revokeObjectURL(url);
     closeViewer = () => {};
@@ -687,7 +687,7 @@ async function openViewer(c, opts = {}) {
   if (closed) return;
   pages.scrollTop = opts.scroll || 0;
   // descobre sozinho o andamento da música vinculada
-  if (song && !video && !c.bpmMusica) {
+  if (song && !c.bpmMusica) {
     detectBpm(song.file).then(found => {
       if (closed || !found || c.bpmMusica) return;
       c.bpmMusica = found; c.bpm = String(found); save(); applyRate(); refreshTools();

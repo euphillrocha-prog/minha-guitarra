@@ -355,13 +355,11 @@ async function openScore(c, opts = {}) {
   function stop() {
     playing = false; counting = 0; count.hidden = true; cancelAnimationFrame(raf); Metro.stop();
     if (song && Player.id === song.id) Player.audio.pause();
-    video?.pause();
     show(false);
   }
   const clicks = () => { if (metro) Metro.start(bpm, tempos, () => {}); else Metro.stop(); };
   const go = () => {
     next = performance.now() + length(); clicks();
-    if (video) { if (!at) video.currentTime = 0; video.play(); }
     if (song) { Player.load(song); if (!at) Player.audio.currentTime = 0; Player.audio.play().catch(() => toast('Não consegui tocar o áudio.')); }
     show();
   };

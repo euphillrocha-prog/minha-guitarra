@@ -467,9 +467,7 @@ async function openViewer(c, opts = {}) {
       const link = async id => { c.musicaId = id; c.bpmMusica = 0; await save(); Player.stop(); openViewer(c); };
       const sel = h('select', { onchange: () => link(sel.value) }, h('option', { value: '' }, 'Nenhuma música'), songs.map(s => h('option', { value: s.id }, s.nome)));
       sel.value = c.musicaId || '';
-      const changeFont = d => { font = Math.min(32, Math.max(11, font + d)); localStorage.setItem('fonte', font); pages.style.fontSize = font + 'px'; };
       panel.replaceChildren(...[
-        h('div', { class: 'row' }, 'Tamanho da letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
         shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
         c.youtube || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
         song ? null : h('label', { class: 'row' }, 'Compassos da música (para a rolagem)',
@@ -544,9 +542,12 @@ async function openViewer(c, opts = {}) {
     metroBtn.classList.toggle('on', metro);
     metroBtn.lastChild.textContent = metro ? 'Parar' : 'Ligar';
   }
+  // tamanho da cifra (acordes e letra juntos)
+  const changeFont = d => { font = Math.min(32, Math.max(11, font + d)); localStorage.setItem('fonte', font); pages.style.fontSize = font + 'px'; };
+  const fontGroup = h('div', { class: 'group' }, h('button', { title: 'Diminuir a cifra', onclick: () => changeFont(-2) }, 'A−'), h('button', { title: 'Aumentar a cifra', onclick: () => changeFont(2) }, 'A+'));
   const tools = h('div', { class: 'bar tools' },
     h('div', { class: 'group' }, h('button', { title: 'Meio tom abaixo', onclick: () => changeKey(-1) }, '−'), keyBtn, h('button', { title: 'Meio tom acima', onclick: () => changeKey(1) }, '+')),
-    metroBtn,
+    fontGroup, metroBtn,
     h('button', { class: 'named', title: 'Opções do metrônomo', onclick: () => togglePanel('metro') }, h('span', {}, '☰'), h('small', {}, 'Cliques')));
 
   let chosen = 0;

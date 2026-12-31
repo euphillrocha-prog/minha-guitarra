@@ -172,7 +172,7 @@ TABS.estudo = {
       return d;
     };
     const body = h('div');
-    const tab = (part, label) => h('button', { class: this.part === part ? 'on' : '', onclick: () => { this.part = part; this.render(el); } }, label);
+    const tab = (part, label) => h('button', { class: this.part === part ? 'on' : '', onclick: () => { this.part = part; this.render(el); window.scrollTo(0, 0); } }, label);
     el.replaceChildren(h('h2', {}, 'Estudo'),
       h('div', { class: 'subtabs' }, tab('trilha', '🧭 Trilha'), tab('tecnicas', '🎸 Técnicas'), tab('velocidade', '⚡ Velocidade'), tab('base', '🎧 Improvisar'), tab('aulas', '🎬 Aulas')),
       body);

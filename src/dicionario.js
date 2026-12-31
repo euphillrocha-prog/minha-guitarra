@@ -130,7 +130,7 @@ TABS.dicionario = {
   tuning: TUNINGS[localStorage.getItem('afinacao')] ? localStorage.getItem('afinacao') : STANDARD,
   render(el) {
     const body = h('div');
-    const tab = (mode, label) => h('button', { class: this.mode === mode ? 'on' : '', onclick: () => { this.mode = mode; this.render(el); } }, label);
+    const tab = (mode, label) => h('button', { class: this.mode === mode ? 'on' : '', onclick: () => { this.mode = mode; this.render(el); window.scrollTo(0, 0); } }, label);
     el.replaceChildren(h('h2', {}, 'Dicionário de acordes'),
       h('div', { class: 'row card' }, tab('acordes', '🎸 Acordes'), tab('worship', '✨ Worship')), body);
     if (this.mode === 'worship') renderWorship(body); else this.drawDictionary(body);

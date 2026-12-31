@@ -613,7 +613,9 @@ function show(name) {
   if (window.current && window.current !== name) TABS[window.current].leave?.();
   window.current = name;
   location.hash = name;
-  TABS[name].render($('#tab-' + name));
+  // todo menu começa do topo (de novo depois de montar, porque o conteúdo chega aos poucos)
+  window.scrollTo(0, 0);
+  Promise.resolve(TABS[name].render($('#tab-' + name))).then(() => window.scrollTo(0, 0));
 }
 
 // ---------- Cópia de segurança ----------
@@ -1876,7 +1878,7 @@ TABS.estudo = {
       return d;
     };
     const body = h('div');
-    const tab = (part, label) => h('button', { class: this.part === part ? 'on' : '', onclick: () => { this.part = part; this.render(el); } }, label);
+    const tab = (part, label) => h('button', { class: this.part === part ? 'on' : '', onclick: () => { this.part = part; this.render(el); window.scrollTo(0, 0); } }, label);
     el.replaceChildren(h('h2', {}, 'Estudo'),
       h('div', { class: 'subtabs' }, tab('trilha', '🧭 Trilha'), tab('tecnicas', '🎸 Técnicas'), tab('velocidade', '⚡ Velocidade'), tab('base', '🎧 Improvisar'), tab('aulas', '🎬 Aulas')),
       body);
@@ -3588,6 +3590,7 @@ function searchSong(el) {
       h('details', {}, h('summary', {}, 'Como salvar o PDF no iPhone'),
         h('small', {}, 'Na cifra aberta, toque em Compartilhar, depois em Imprimir. Na tela de impressão, toque de novo em Compartilhar e em "Salvar em Arquivos". Volte aqui e toque em Importar PDF.')),
       ...everywhere(`${song.nome} ${song.autor}`));
+    d.scrollTop = 0;
   };
   let last = [], asked = 0;
   const list = songs => {
@@ -4017,7 +4020,7 @@ TABS.dicionario = {
   tuning: TUNINGS[localStorage.getItem('afinacao')] ? localStorage.getItem('afinacao') : STANDARD,
   render(el) {
     const body = h('div');
-    const tab = (mode, label) => h('button', { class: this.mode === mode ? 'on' : '', onclick: () => { this.mode = mode; this.render(el); } }, label);
+    const tab = (mode, label) => h('button', { class: this.mode === mode ? 'on' : '', onclick: () => { this.mode = mode; this.render(el); window.scrollTo(0, 0); } }, label);
     el.replaceChildren(h('h2', {}, 'Dicionário de acordes'),
       h('div', { class: 'row card' }, tab('acordes', '🎸 Acordes'), tab('worship', '✨ Worship')), body);
     if (this.mode === 'worship') renderWorship(body); else this.drawDictionary(body);

@@ -77,6 +77,7 @@ function searchSong(el) {
       h('details', {}, h('summary', {}, 'Como salvar o PDF no iPhone'),
         h('small', {}, 'Na cifra aberta, toque em Compartilhar, depois em Imprimir. Na tela de impressão, toque de novo em Compartilhar e em "Salvar em Arquivos". Volte aqui e toque em Importar PDF.')),
       ...everywhere(`${song.nome} ${song.autor}`));
+    d.scrollTop = 0;
   };
   let last = [], asked = 0;
   const list = songs => {

@@ -140,7 +140,9 @@ function show(name) {
   if (window.current && window.current !== name) TABS[window.current].leave?.();
   window.current = name;
   location.hash = name;
-  TABS[name].render($('#tab-' + name));
+  // todo menu começa do topo (de novo depois de montar, porque o conteúdo chega aos poucos)
+  window.scrollTo(0, 0);
+  Promise.resolve(TABS[name].render($('#tab-' + name))).then(() => window.scrollTo(0, 0));
 }
 
 // ---------- Cópia de segurança ----------

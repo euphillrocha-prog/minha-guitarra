@@ -741,22 +741,26 @@ const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const MIX = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const pitch = n => (NOTES.indexOf(n) >= 0 ? NOTES.indexOf(n) : FLATS.indexOf(n));
 
-const CHORD_RE = /^[A-G](#|b)?(maj|min|dim|aug|sus|add|m|M|º|°|ø|\+|-|#|b|\d{1,2}|\((?:[#b+\-]?\d{1,2}M?|maj7|add\d{1,2}|no\d)(?:[\/,](?:[#b+\-]?\d{1,2}M?))*\)|\/\d{1,2}[M+\-]?)*(\/[A-G](#|b)?)?$/;
-const FILLER_RE = /^(\||\|\||%|-+|–|\.+|\/|\/\/|\(?\d+x\)?|\(?x\d+\)?|N\.?C\.?|\(|\))$/i;
+const CHORD_RE = /^[A-G](#|b)?(maj|min|dim|aug|sus|add|m|M|º|°|ø|\+|-|#|b|\d{1,2}|\((?:[#b+\-]?\d{1,2}[M+\-]?|maj7|add\d{1,2}|no\d)(?:[\/,](?:[#b+\-]?\d{1,2}[M+\-]?))*\)|\/\d{1,2}[M+\-]?)*(\/[A-G](#|b)?)?$/;
+const FILLER_RE = /^(\|:|:\||\|\|:|:\|\||→|->|:|\*+|\||\|\||%|-+|–|\.+|\/|\/\/|\(?\d+x\)?|\(?x\d+\)?|N\.?C\.?|\(|\))$/i;
 // parte da música sozinha na linha, mesmo sem colchetes ou dois-pontos
 const SECTION_RE = /^\s*(intro(dução)?|refr[ãa]o|pr[ée][ -]?refr[ãa]o|ponte|solo|interl[úu]dio|final|coro|(primeira|segunda|terceira) parte)\s*\d*\s*$/i;
 const LABEL_RE = /^\s*(\[[^\]]{1,30}\]|(?:intro(?:dução)?|refr[ãa]o|pr[ée][ -]?refr[ãa]o|ponte|solo|verso|estrofe|parte \w+|final|interl[úu]dio|sa[íi]da|coro)\s*\d*\s*:)/i;
+// nome de uma parte antes dos acordes, com ou sem dois-pontos
+const PART_RE = /^\s*(\d[ªº]?\s*vez|bis|riff|base|passagem|instrumental|volta|intro(?:dução)?|refr[ãa]o|pr[ée][ -]?refr[ãa]o|ponte|solo|interl[úu]dio|final|coro|sa[íi]da)\s*\d*\s*:?(?=\s)/i;
 const TAB_RE = /^\s*[A-Ga-g]?[#b]?\s*\|.*-{2,}|-{5,}.*\|/;
 
 // Tira a pontuação em volta do acorde, sem estragar parênteses como em C7(9).
 function bare(tok) {
-  let t = tok.replace(/^[([|]+(?=[A-G])/, '').replace(/[|\],.;]+$/, '');
+  let t = tok.replace(/^[([|:]+(?=[A-G])/, '').replace(/[|\],.;:*]+$/, '');
   while (t.endsWith(')') && t.split(')').length > t.split('(').length) t = t.slice(0, -1);
   return t;
 }
 const isChord = tok => CHORD_RE.test(bare(tok));
 function isChordLine(line) {
-  const rest = line.replace(LABEL_RE, ' ').trim();
+  // recados no meio dos acordes, como (Bis), (Refrão) ou "1ª vez:", não impedem de reconhecer a linha
+  const rest = line.replace(LABEL_RE, ' ').replace(PART_RE, ' ')
+    .replace(/(^|\s)\(([^()]*)\)/g, (all, space, inside) => (inside.split(/\s+/).some(isChord) ? all : space)).trim();
   if (!rest || TAB_RE.test(line)) return false;
   const toks = rest.split(/\s+/);
   return toks.some(isChord) && toks.every(t => isChord(t) || FILLER_RE.test(t));

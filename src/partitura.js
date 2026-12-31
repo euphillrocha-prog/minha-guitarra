@@ -252,8 +252,8 @@ const BADGES = { rs: '𝄆', re: '𝄇', segno: '𝄋', ds: 'D.S.', dc: 'D.C.', 
 
 async function openScore(c) {
   closeViewer();
-  const video = !c.apple && c.youtube ? ytPlayer(c.youtube.id) : null;
-  const song = !video && !c.apple && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  const song = !video && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   let list = [], order = [], cells = [], at = 0, playing = false, counting = 0, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
   let zoom = +localStorage.getItem('zoomPartitura') || 1;
   const bpm = () => Math.min(300, Math.max(20, +c.bpm || 80));
@@ -399,7 +399,7 @@ async function openScore(c) {
       h('b', { class: 'title' }, c.nome),
       markBtn,
       h('button', { onclick: async () => { stop(); const next2 = await editCifra(c); if (next2) openViewer(next2); } }, '✏️')),
-    hint, appleArea(c, video, () => openViewer(c)), pages,
+    hint, video?.el, pages,
     h('div', { class: 'bar controls' }, playBtn, h('button', { onclick: () => { stop(); at = 0; pages.scrollTop = 0; show(false); } }, '⏮'), info),
     tempo.el,
     h('div', { class: 'bar tools' },

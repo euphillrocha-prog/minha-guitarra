@@ -121,15 +121,14 @@ function editCifra(c, removeAsk, song, preset) {
     const tempos = h('select', {}, [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']].map(([v, t]) => h('option', { value: v }, t)));
     tempos.value = c.tempos || '4';
     const video = youtubePicker(c.youtube, name, author);
-    const apple = applePicker(c.apple, name, author);
     const save = h('button', { class: 'go' }, 'Salvar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
       const nome = name.value.trim(), texto = area.value.replace(/\u00a0/g, ' ').replace(/\s+$/, ''), autor = author.value.trim();
       if (!nome) return toast('Dê um nome para a música.');
       let sheetFile = (picked.partitura || picked.pdf)?.file;
-      const youtube = video.value(), appleSong = apple.value();
-      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim() || youtube || appleSong);
+      const youtube = video.value();
+      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim() || youtube);
       if (!hasSheet && !song) return toast('Escolha uma foto, um PDF, um vídeo ou escreva a cifra.');
       save.disabled = true;
       const shots = picked.foto?.files;
@@ -171,7 +170,6 @@ function editCifra(c, removeAsk, song, preset) {
       result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots || preset ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (youtube) result.youtube = youtube; else delete result.youtube;
-      if (appleSong) result.apple = appleSong; else delete result.apple;
       if (sheetFile) {
         result.file = sheetFile;
         result.partitura = !!(picked.partitura || scan?.score);
@@ -190,8 +188,7 @@ function editCifra(c, removeAsk, song, preset) {
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
       part('Fotos da cifra ou partitura (na ordem das páginas; o app lê e monta)', photos()),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
-      part('Música no Apple Music (toca só com internet)', apple.el),
-      part('Música no YouTube (se houver Apple Music, ela vale)', video.el),
+      part('Música no YouTube (toca só com internet)', video.el),
       h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
       h('label', { class: 'field' }, 'Compasso', tempos),
       h('div', { class: 'row actions-bar' }, save,
@@ -260,9 +257,8 @@ async function openViewer(c) {
     catch (e) { console.error(e); }
   }
   // com vídeo do YouTube, ele faz o papel da música (um áudio enviado antes continua guardado)
-  // com Apple Music, o player dela toca por conta própria e o ▶ do app só rola a cifra
-  const video = !c.apple && c.youtube ? ytPlayer(c.youtube.id) : null;
-  const song = video ? { id: 'yt:' + c.youtube.id } : !c.apple && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  const song = video ? { id: 'yt:' + c.youtube.id } : c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   const audio = video || Player.audio;
   const loaded = () => !!video || Player.id === song.id;
   const load = () => { if (!video) Player.load(song); };
@@ -474,7 +470,7 @@ async function openViewer(c) {
       panel.replaceChildren(...[
         h('div', { class: 'row' }, 'Tamanho da letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
         shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
-        video || c.apple || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
+        video || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
         song ? null : h('label', { class: 'row' }, 'Compassos da música (para a rolagem)',
           h('input', { type: 'number', min: 1, value: +c.compassos || 64, onchange: e => { c.compassos = String(Math.max(1, +e.target.value || 64)); save(); update(); } })),
         h('div', { class: 'row' },
@@ -588,7 +584,7 @@ async function openViewer(c) {
       h('b', { class: 'title' }, c.nome),
       h('button', { onclick: () => togglePanel('improviso') }, '🎸 Improvisar'),
       h('button', { onclick: () => togglePanel('ajustes') }, '⚙ Ajustes')),
-    panel, appleArea(c, video, () => openViewer(c)), pages,
+    panel, video?.el, pages,
     controls,
     tempo.el,
     tools,

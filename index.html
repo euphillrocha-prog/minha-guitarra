@@ -379,10 +379,6 @@ header h1{font-size:16px}
 .yt-item span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere;color:var(--text)}
 .yt-chosen:not(:empty) .yt-item{border-color:var(--acc)}
 .yt-player{flex:none;height:200px;background:#000}
-.am-add{flex:none;align-self:center;margin:8px 0 0;border-radius:999px;padding:8px 18px}
-.am-player{flex:none;height:175px;padding:0 8px}
-.am-player iframe{width:100%;height:100%;border:0;display:block;border-radius:12px;background:#0000}
-#viewer .am-player~#pages.sheet{padding-bottom:60px;min-height:0}
 .yt-player iframe{width:100%;height:100%;border:0;display:block}
 #viewer .yt-player~#pages.sheet{padding-bottom:60px;min-height:0}
 .song-dialog .found{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%}
@@ -2230,15 +2226,14 @@ function editCifra(c, removeAsk, song, preset) {
     const tempos = h('select', {}, [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']].map(([v, t]) => h('option', { value: v }, t)));
     tempos.value = c.tempos || '4';
     const video = youtubePicker(c.youtube, name, author);
-    const apple = applePicker(c.apple, name, author);
     const save = h('button', { class: 'go' }, 'Salvar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
       const nome = name.value.trim(), texto = area.value.replace(/\u00a0/g, ' ').replace(/\s+$/, ''), autor = author.value.trim();
       if (!nome) return toast('Dê um nome para a música.');
       let sheetFile = (picked.partitura || picked.pdf)?.file;
-      const youtube = video.value(), appleSong = apple.value();
-      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim() || youtube || appleSong);
+      const youtube = video.value();
+      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim() || youtube);
       if (!hasSheet && !song) return toast('Escolha uma foto, um PDF, um vídeo ou escreva a cifra.');
       save.disabled = true;
       const shots = picked.foto?.files;
@@ -2280,7 +2275,6 @@ function editCifra(c, removeAsk, song, preset) {
       result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots || preset ? findKeyInText(text) : ''),
         bpm: bpm.value || '80', tempos: tempos.value, bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (youtube) result.youtube = youtube; else delete result.youtube;
-      if (appleSong) result.apple = appleSong; else delete result.apple;
       if (sheetFile) {
         result.file = sheetFile;
         result.partitura = !!(picked.partitura || scan?.score);
@@ -2299,8 +2293,7 @@ function editCifra(c, removeAsk, song, preset) {
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
       part('Fotos da cifra ou partitura (na ordem das páginas; o app lê e monta)', photos()),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
-      part('Música no Apple Music (toca só com internet)', apple.el),
-      part('Música no YouTube (se houver Apple Music, ela vale)', video.el),
+      part('Música no YouTube (toca só com internet)', video.el),
       h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
       h('label', { class: 'field' }, 'Compasso', tempos),
       h('div', { class: 'row actions-bar' }, save,
@@ -2369,9 +2362,8 @@ async function openViewer(c) {
     catch (e) { console.error(e); }
   }
   // com vídeo do YouTube, ele faz o papel da música (um áudio enviado antes continua guardado)
-  // com Apple Music, o player dela toca por conta própria e o ▶ do app só rola a cifra
-  const video = !c.apple && c.youtube ? ytPlayer(c.youtube.id) : null;
-  const song = video ? { id: 'yt:' + c.youtube.id } : !c.apple && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  const song = video ? { id: 'yt:' + c.youtube.id } : c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   const audio = video || Player.audio;
   const loaded = () => !!video || Player.id === song.id;
   const load = () => { if (!video) Player.load(song); };
@@ -2583,7 +2575,7 @@ async function openViewer(c) {
       panel.replaceChildren(...[
         h('div', { class: 'row' }, 'Tamanho da letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
         shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
-        video || c.apple || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
+        video || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
         song ? null : h('label', { class: 'row' }, 'Compassos da música (para a rolagem)',
           h('input', { type: 'number', min: 1, value: +c.compassos || 64, onchange: e => { c.compassos = String(Math.max(1, +e.target.value || 64)); save(); update(); } })),
         h('div', { class: 'row' },
@@ -2697,7 +2689,7 @@ async function openViewer(c) {
       h('b', { class: 'title' }, c.nome),
       h('button', { onclick: () => togglePanel('improviso') }, '🎸 Improvisar'),
       h('button', { onclick: () => togglePanel('ajustes') }, '⚙ Ajustes')),
-    panel, appleArea(c, video, () => openViewer(c)), pages,
+    panel, video?.el, pages,
     controls,
     tempo.el,
     tools,
@@ -2990,8 +2982,8 @@ const BADGES = { rs: '𝄆', re: '𝄇', segno: '𝄋', ds: 'D.S.', dc: 'D.C.', 
 
 async function openScore(c) {
   closeViewer();
-  const video = !c.apple && c.youtube ? ytPlayer(c.youtube.id) : null;
-  const song = !video && !c.apple && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  const song = !video && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   let list = [], order = [], cells = [], at = 0, playing = false, counting = 0, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
   let zoom = +localStorage.getItem('zoomPartitura') || 1;
   const bpm = () => Math.min(300, Math.max(20, +c.bpm || 80));
@@ -3137,7 +3129,7 @@ async function openScore(c) {
       h('b', { class: 'title' }, c.nome),
       markBtn,
       h('button', { onclick: async () => { stop(); const next2 = await editCifra(c); if (next2) openViewer(next2); } }, '✏️')),
-    hint, appleArea(c, video, () => openViewer(c)), pages,
+    hint, video?.el, pages,
     h('div', { class: 'bar controls' }, playBtn, h('button', { onclick: () => { stop(); at = 0; pages.scrollTop = 0; show(false); } }, '⏮'), info),
     tempo.el,
     h('div', { class: 'bar tools' },
@@ -3663,82 +3655,6 @@ function ytPlayer(id) {
     pause() { wanted = false; if (ready) player.pauseVideo(); },
     destroy() { gone = true; wanted = false; player?.destroy(); },
   };
-}
-
-// ---------- Apple Music: player oficial da Apple na tela da música ----------
-// Link de uma música (ou álbum) do Apple Music → endereço do player. Qualquer outra coisa → ''.
-function appleEmbed(link) {
-  const m = String(link).trim().match(/^https:\/\/(?:embed\.|geo\.)?music\.apple\.com(\/[a-z]{2}\/(?:album|song)\/[^\s"'<>]+)$/i);
-  return m ? 'https://embed.music.apple.com' + m[1] : '';
-}
-function applePlayer(song) {
-  const src = appleEmbed(song.url);
-  if (!src) return null;
-  return h('div', { class: 'am-player' }, h('iframe', { src, title: 'Apple Music', loading: 'lazy', allow: 'autoplay *; encrypted-media *; clipboard-write',
-    sandbox: 'allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation' }));
-}
-// Busca pública da Apple (não precisa de chave). Usa JSONP para funcionar em qualquer navegador.
-function appleSearch(term) {
-  return new Promise((resolve, reject) => {
-    const name = 'apple' + uid(), script = h('script');
-    const end = () => { clearTimeout(timer); delete window[name]; script.remove(); };
-    const timer = setTimeout(() => { end(); reject(new Error('tempo esgotado')); }, 10000);
-    window[name] = data => { end(); resolve(data.results || []); };
-    script.onerror = () => { end(); reject(new Error('sem conexão')); };
-    script.src = `https://itunes.apple.com/search?country=BR&media=music&entity=song&limit=8&term=${encodeURIComponent(term)}&callback=${name}`;
-    document.head.append(script);
-  });
-}
-function applePicker(current, name, author) {
-  let song = current || null;
-  const chosen = h('div', { class: 'yt-chosen' }), results = h('div', { class: 'yt-results' });
-  const q = h('input', { type: 'search', placeholder: 'Nome da música e do ministério', enterkeyhint: 'search' });
-  const link = h('input', { type: 'url', placeholder: 'ou cole aqui o link do Apple Music' });
-  const show = () => chosen.replaceChildren(...(song ? [h('span', {}, '🍎 ' + song.titulo), h('button', { type: 'button', onclick: () => { song = null; show(); } }, 'Tirar')] : []));
-  const pick = next => { song = next; results.replaceChildren(); link.value = ''; show(); };
-  const search = async () => {
-    const only = name.value.replace(/^\d+\.\s*/, '').trim();
-    const term = q.value.trim() || `${only} ${author.value}`.trim();
-    if (!term) return toast('Escreva o nome da música.');
-    q.value = term;
-    results.replaceChildren(h('p', { class: 'mute' }, 'Procurando…'));
-    try {
-      let found = (await appleSearch(term)).filter(r => appleEmbed(r.trackViewUrl));
-      if (!found.length && only && term !== only) found = (await appleSearch(only)).filter(r => appleEmbed(r.trackViewUrl));
-      results.replaceChildren(...(found.length ? found.map(r => h('button', { type: 'button', onclick: () => pick({ url: r.trackViewUrl, titulo: `${r.trackName} · ${r.artistName}` }) },
-        h('b', {}, r.trackName), h('small', {}, r.artistName))) : [h('p', { class: 'mute' }, 'Não achei. Tente outro nome ou cole o link.')]));
-    } catch (e) { console.error(e); results.replaceChildren(h('p', { class: 'mute' }, 'Não consegui pesquisar agora. Cole o link da música.')); }
-  };
-  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
-  link.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
-  link.oninput = () => { if (appleEmbed(link.value)) pick({ url: link.value.trim(), titulo: name.value.trim() || 'Música do Apple Music' }); };
-  show();
-  return { el: h('div', { class: 'web-box' }, chosen, h('div', { class: 'row nowrap' }, q, h('button', { type: 'button', onclick: search }, 'Buscar')), results, link), value: () => song, search };
-}
-
-// Na tela da música: o player, ou o botão para escolher a música no Apple Music.
-function appleArea(c, video, reopen) {
-  if (c.apple && applePlayer(c.apple)) return applePlayer(c.apple);
-  const add = h('button', { class: 'am-add', onclick: () => appleDialog(c, reopen) }, '🍎 Ouvir no Apple Music');
-  return video ? video.el : add;
-}
-function appleDialog(c, reopen) {
-  const picker = applePicker(null, { value: c.nome }, { value: c.autor || '' });
-  const d = h('dialog', { class: 'song-dialog song-form' });
-  const done = async () => {
-    const song = picker.value();
-    if (!song) return toast('Toque em uma das músicas da lista.');
-    c.apple = song; await DB.put('cifras', c); d.close(); reopen();
-  };
-  // escolher na lista já salva
-  // (na captura, antes de a lista ser limpa)
-  picker.el.addEventListener('click', e => { if (e.target.closest('.yt-results button')) setTimeout(done); }, true);
-  d.append(h('h2', {}, 'Apple Music'), picker.el, h('div', { class: 'row' },
-    h('button', { class: 'go', onclick: done }, 'Salvar'), h('button', { onclick: () => d.close() }, 'Cancelar')));
-  d.onclose = () => d.remove();
-  document.body.append(d);
-  d.showModal();
-  picker.search();
 }
 
 'use strict';
@@ -4571,7 +4487,7 @@ TABS.repertorio = {
         const ask = `Apagar "${e.nome}"?${e.cifra && e.song ? ' A cifra e o áudio serão apagados.' : ''}`;
         await saved(await editCifra(e.cifra || {}, ask, e.cifra ? undefined : e.song), el, false);
       }, e.song ? { 'data-song': e.song.id } : {});
-      const kind = [e.cifra && (e.cifra.partitura ? 'Partitura' : 'Cifra'), e.cifra?.apple ? 'Apple Music' : e.cifra?.youtube ? 'YouTube' : e.song && 'Áudio'].filter(Boolean).join(' · ');
+      const kind = [e.cifra && (e.cifra.partitura ? 'Partitura' : 'Cifra'), e.cifra?.youtube ? 'YouTube' : e.song && 'Áudio'].filter(Boolean).join(' · ');
       line.querySelector('.name').append(h('small', {}, [who, kind].filter(Boolean).join(' • ')));
       line.prepend(cover(who || NO_AUTHOR, photos.get(plainName(who)), 'thumb'));
       return line;

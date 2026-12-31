@@ -195,7 +195,7 @@ TABS.repertorio = {
       h('h2', { class: 'greeting' }, 'Seu louvor,', h('br'), 'sempre à mão'),
       h('p', { class: 'tagline' }, 'Ensaie e toque sem complicação'),
       search, actions,
-      ...(entries.length ? [songsTitle, list, authorsTitle, grid] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "+ Nova música" para subir a primeira.')])]);
+      ...(entries.length ? [songsTitle, list, authorsTitle, grid] : [h('p', { class: 'mute' }, NUVEM.convidado() ? 'Nenhuma cifra por aqui ainda.' : 'Nenhuma música ainda. Toque em "+ Nova música" para subir a primeira.')])]);
     fill(recent);
   },
   leave() { closeViewer(); this.author = null; },

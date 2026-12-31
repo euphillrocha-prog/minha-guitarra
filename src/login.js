@@ -25,15 +25,45 @@ const Login = {
   lock() {
     sessionStorage.removeItem('logado');
     closeViewer(); Player.stop(); Metro.stop();
+    if (NUVEM.convidado()) return NUVEM.sair().then(() => { show('repertorio'); this.gate(); });
     this.gate();
   },
   gate() {
-    if (this.saved() && sessionStorage.getItem('logado')) return;
+    // convidado: entra com a conta da internet e continua conectado
+    const convite = NUVEM.ligada() ? new URLSearchParams(location.search).get('convite') || '' : '';
+    const guest = NUVEM.ligada() && (NUVEM.convidado() || (convite && !this.saved()));
+    if (guest && NUVEM.sessao()?.papel) { this.close(); modoConvidado(); return NUVEM.sincronizar(); }
+    if (!guest && this.saved() && sessionStorage.getItem('logado')) return;
     document.body.classList.add('locked');
     $('#login')?.remove();
     const box = h('div', { id: 'login' });
     document.body.append(box);
-    this.saved() ? this.enter(box) : this.register(box);
+    guest ? this.guest(box, convite) : this.saved() ? this.enter(box) : this.register(box);
+  },
+  // tela do convidado: criar o acesso com o convite, ou entrar numa conta que já existe
+  guest(box, convite, novo = !!convite && !NUVEM.convidado()) {
+    const nome = this.field('Seu nome', { type: 'text', autocapitalize: 'words' });
+    const email = this.field('E-mail', { type: 'email', autocomplete: 'username' });
+    const pass = this.field('Senha (6 caracteres ou mais)', { type: 'password', autocomplete: novo ? 'new-password' : 'current-password' });
+    const code = this.field('Código do convite', { type: 'text', value: convite, autocapitalize: 'characters' });
+    const back = h('button', { type: 'button', class: 'ghost', onclick: () => this.guest(box, convite, !novo) }, novo ? 'Já tenho conta' : 'Tenho um convite');
+    const own = !this.saved() && !NUVEM.convidado() ? h('button', { type: 'button', class: 'ghost', onclick: () => this.register(box) }, 'Voltar') : null;
+    this.form(box, novo ? 'Você foi convidado' : 'Entrar', 'Minha Guitarra', novo ? [nome, email, pass, code] : [email, pass], novo ? 'Criar e entrar' : 'Entrar', async () => {
+      if (novo && pass.input.value.length < 6) return 'A senha precisa de pelo menos 6 caracteres.';
+      let p;
+      try {
+        p = novo ? await NUVEM.cadastrar(nome.input.value.trim(), email.input.value.trim(), pass.input.value, code.input.value)
+          : await NUVEM.entrar(email.input.value.trim(), pass.input.value);
+      } catch (e) {
+        console.error(e);
+        if (/convite/i.test(e.message)) return 'Convite inválido ou já usado.';
+        if (/credentials|already/i.test(e.message)) return 'E-mail ou senha incorretos.';
+        return 'Não deu certo. Confira a internet e tente de novo.';
+      }
+      if (!p) { NUVEM.guardar(null); return 'Esta conta não tem acesso. Peça um convite novo.'; }
+      if (p.papel === 'dono') { NUVEM.guardar(null); return 'A conta de dono entra pelo botão Convidados.'; }
+      this.close(); modoConvidado(); show('repertorio'); NUVEM.sincronizar();
+    }, h('div', {}, back, own || ''));
   },
   field(label, props) {
     const input = h('input', { autocapitalize: 'none', spellcheck: false, required: true, ...props });
@@ -63,7 +93,7 @@ const Login = {
         h('h2', {}, 'Guarde este código'),
         h('p', { class: 'mute' }, 'Se esquecer a senha, só ele abre o app. Anote no papel ou nas Notas; ele não aparece de novo.'),
         h('p', { class: 'code' }, code), h('button', { class: 'go' }, 'Já anotei')));
-    });
+    }, NUVEM.ligada() && !known ? h('button', { type: 'button', class: 'ghost', onclick: () => this.guest(box, '', true) }, 'Tenho um convite') : null);
   },
   enter(box) {
     const user = this.field('Usuário', { type: 'text', autocomplete: 'username' });

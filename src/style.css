@@ -411,3 +411,10 @@ header h1{font-size:16px}
 .solo-col button.on{border-color:var(--acc);background:#ff8c2a33}
 .solo-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .solo-keys button{padding:0;height:42px;font-size:18px}
+
+/* convidado: só consulta a base de cifras */
+body.convidado :is(#btn-guests,#btn-export,#lbl-import,.new-song,.find-song,.add-here,.hero .pill,.list-row .edit){display:none}
+
+/* o botão Convidados não cabe na mesma linha no celular */
+header{flex-wrap:wrap;row-gap:6px}
+.head-actions{margin-left:auto}

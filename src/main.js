@@ -13,6 +13,11 @@ if (location.protocol.startsWith('http')) Guitar.load();
 show(location.hash.slice(1));
 Login.gate();
 $('#btn-logout').onclick = () => Login.lock();
+if (NUVEM.ligada()) {
+  $('#btn-guests').hidden = false;
+  $('#btn-guests').onclick = () => telaConvidados();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && NUVEM.convidado() && NUVEM.sessao()?.papel) NUVEM.sincronizar(); });
+}
 if (location.protocol.startsWith('http') && navigator.serviceWorker) {
   const hadVersion = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg =>

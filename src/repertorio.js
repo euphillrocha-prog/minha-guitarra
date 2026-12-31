@@ -157,9 +157,10 @@ function pickSongs(folder, entries, done) {
   });
   const search = h('input', { type: 'search', placeholder: '🔍 Buscar', oninput: () => {
     const q = plainName(search.value);
-    boxes.forEach(b => (b.el.hidden = !plainName(b.e.nome + ' ' + authorOf(b.e)).includes(q)));
+    boxes.forEach(b => (b.el.hidden = !plainName(`${b.e.nome} ${authorOf(b.e)} ${folderOf(b.e)}`).includes(q)));
   } });
-  d.append(h('h2', {}, folder), search, h('div', { class: 'web-box' }, boxes.map(b => b.el)),
+  const all = h('button', { type: 'button', onclick: () => boxes.forEach(b => { if (!b.el.hidden) b.box.checked = true; }) }, '✔ Marcar todas que aparecem');
+  d.append(h('h2', {}, folder), search, all, h('div', { class: 'web-box' }, boxes.map(b => b.el)),
     h('div', { class: 'row actions-bar' }, h('button', { class: 'go', onclick: async () => {
       for (const { e, box } of boxes) {
         if (box.checked && folderOf(e) !== folder) await setFolder(e, folder);
@@ -246,6 +247,16 @@ TABS.repertorio = {
       }
       redraw();
     } }, '✨ Criar pastas pelos autores') : null;
+    // junta tudo em "Cifras", menos o hinário e os repertórios
+    const stays = n => /hinario|repertorio/.test(plainName(n));
+    const toMove = entries.filter(e => folderOf(e) !== 'Cifras' && !stays(folderOf(e)));
+    const gather = toMove.length ? h('button', { class: 'owner ghost organize', onclick: async () => {
+      const kept = folders.filter(stays);
+      if (!confirm(`Juntar ${count(toMove.length)} na pasta "Cifras"? Ficam como estão: ${kept.join(', ') || 'nenhuma pasta'}. Nenhuma música é apagada.`)) return;
+      for (const e of toMove) await setFolder(e, 'Cifras');
+      keepFolders([...new Set([...savedFolders().filter(stays), 'Cifras'])]);
+      redraw();
+    } }, '🗂 Juntar o resto em "Cifras"') : null;
     const actions = h('div', { class: 'home-actions' }, newSong({}),
       h('button', { class: 'find-song', onclick: () => searchSong(el) }, '🔍 Pesquisar'));
     const nothing = h('p', { class: 'mute', hidden: true }, 'Não achei nada.');
@@ -254,10 +265,11 @@ TABS.repertorio = {
       const found = q ? entries.filter(e => plainName(`${e.nome} ${authorOf(e)} ${folderOf(e)}`).includes(q)) : [];
       grid.hidden = actions.hidden = !!q;
       if (organize) organize.hidden = !!q;
+      if (gather) gather.hidden = !!q;
       nothing.hidden = !q || !!found.length;
       fill(found);
     } });
-    el.replaceChildren(...[h('h2', { class: 'greeting' }, 'Músicas'), search, actions, grid, organize, nothing, list,
+    el.replaceChildren(...[h('h2', { class: 'greeting' }, 'Músicas'), search, actions, grid, organize, gather, nothing, list,
       entries.length ? null : h('p', { class: 'mute' }, NUVEM.convidado() ? 'Nenhuma cifra por aqui ainda.' : 'Nenhuma música ainda. Toque em "+ Nova música" para subir a primeira.')].filter(Boolean));
     fill([]);
   },

@@ -87,7 +87,7 @@ function editCifra(c, removeAsk, song, preset) {
       return el;
     };
     const photos = () => {
-      const label = has((c.file && !isPdf(c.file)) || c.fotos, c.fotos ? 'as fotos' : 'a foto') || 'Escolher fotos';
+      const label = has((c.file && !isPdf(c.file)) || c.fotos, c.fotos ? 'as fotos' : 'a foto') || 'Fotos (na ordem das páginas)';
       const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
       const text = h('span', {}, `📷 ${label}`);
       const button = h('label', { class: 'btn option' }, text, input);
@@ -113,6 +113,18 @@ function editCifra(c, removeAsk, song, preset) {
       };
       return h('div', {}, button, list);
     };
+    // um botão só: ao tocar, mostra os tipos de arquivo
+    const upload = () => {
+      const menu = h('div', { class: 'upload-menu', hidden: true },
+        option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Cifra em PDF', 'application/pdf,.pdf'),
+        option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Partitura em PDF', 'application/pdf,.pdf'),
+        photos());
+      const button = h('button', { type: 'button', class: 'option upload', 'aria-expanded': 'false', onclick: () => {
+        menu.hidden = !menu.hidden;
+        button.setAttribute('aria-expanded', String(!menu.hidden));
+      } }, c.file ? '📎 Trocar arquivo' : '📎 Subir arquivo');
+      return h('div', { class: 'field' }, button, menu);
+    };
     const area = h('textarea', { class: 'mono', wrap: 'off', spellcheck: false, placeholder: 'G            D\nAqui vai a sua letra' });
     area.value = c.texto || '';
     const has = (flag, label) => (flag ? `Trocar ${label}` : null);
@@ -121,6 +133,14 @@ function editCifra(c, removeAsk, song, preset) {
     const tempos = h('select', {}, [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']].map(([v, t]) => h('option', { value: v }, t)));
     tempos.value = c.tempos || '4';
     const video = youtubePicker(c.youtube, name, author);
+    const folder = h('select', {});
+    const current = (c.id ? c.pasta : c.pasta || song?.pasta) || '';
+    const folderOptions = names => {
+      folder.replaceChildren(...['', ...new Set([...names, current].filter(Boolean))].map(n => h('option', { value: n }, n || 'Sem pasta')));
+      folder.value = current;
+    };
+    folderOptions(savedFolders());
+    Promise.all([DB.all('cifras'), DB.all('musicas')]).then(([a, b]) => folderOptions(allFolders([...a.map(cifra => ({ cifra })), ...b.map(song => ({ song }))])));
     const save = h('button', { class: 'go' }, 'Salvar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
@@ -168,7 +188,7 @@ function editCifra(c, removeAsk, song, preset) {
         }
       }
       result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots || preset ? findKeyInText(text) : ''),
-        bpm: bpm.value || '80', tempos: tempos.value, bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
+        bpm: bpm.value || '80', pasta: folder.value, tempos: tempos.value, bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (youtube) result.youtube = youtube; else delete result.youtube;
       if (sheetFile) {
         result.file = sheetFile;
@@ -183,10 +203,9 @@ function editCifra(c, removeAsk, song, preset) {
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
       h('div', { class: 'field' }, 'Autor ou ministério', author, suggestions),
+      h('label', { class: 'field' }, 'Pasta', folder),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
-      part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
-      part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
-      part('Fotos da cifra ou partitura (na ordem das páginas; o app lê e monta)', photos()),
+      upload(),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
       part('Música no YouTube (toca só com internet)', video.el),
       h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
@@ -329,7 +348,7 @@ async function openViewer(c, opts = {}) {
     touched = Date.now(); pages.scrollTop = y;
   }
   function holdMenu(el) {
-    if (original || document.querySelector('dialog')) return;
+    if (original || NUVEM.convidado() || document.querySelector('dialog')) return;
     stopRoll();
     if (song && loaded()) audio.pause();
     const block = el?.block, rows = c.texto.replace(/\r/g, '').split('\n');

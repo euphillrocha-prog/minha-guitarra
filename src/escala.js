@@ -37,15 +37,11 @@ TABS.escala = {
     const events = (await DB.all('eventos')).sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || '')));
     const songs = (await DB.all('musicas')).sort(byName);
     const today = isoDay(new Date());
-    // pastas do Repertório (autor ou ministério) com as cifras de cada uma
-    const folders = new Map();
-    for (const c of (await DB.all('cifras')).sort(byName)) {
-      const name = (c.autor || '').trim(), key = plainName(name);
-      if (!key) continue;
-      if (!folders.has(key)) folders.set(key, { key, name, sheets: [] });
-      folders.get(key).sheets.push(c);
-    }
-    const folderList = [...folders.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    // as pastas da tela de Músicas, com as cifras de cada uma
+    const sheets = (await DB.all('cifras')).sort(byName);
+    const folders = new Map(allFolders(sheets.map(cifra => ({ cifra }))).map(name =>
+      [plainName(name), { key: plainName(name), name, sheets: sheets.filter(c => plainName(folderOf({ cifra: c })) === plainName(name)) }]));
+    const folderList = [...folders.values()];
 
     const edit = async ev => {
       const v = await formDialog(ev.id ? 'Editar data' : 'Nova data', [

@@ -5,6 +5,8 @@ App para estudar e organizar o material de guitarra: teoria, cifras lidas do PDF
 No celular, abra o endereço do site e use **Adicionar à Tela de Início**.
 Seus PDFs, músicas e datas ficam guardados só no seu aparelho.
 
+**Convidados (opcional):** com um projeto no Supabase (rode `nuvem.sql` e preencha `url` e `chave` em `src/nuvem.js`), o dono envia as cifras e convida pessoas. Aulas, agenda e áudios nunca são enviados.
+
 Para mexer no app: edite `src/` e rode `python3 montar.py`. A leitura de PDF usa o pdf.js (`vendor/LICENSE`).
 
 ## Créditos

@@ -3,7 +3,7 @@ Player.init();
 // tela travada: sem zoom de pinça (o iPhone ignora a regra do viewport)
 for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-document.querySelectorAll('#nav button').forEach(b => (b.onclick = () => { if (b.dataset.tab === 'repertorio') TABS.repertorio.author = null; show(b.dataset.tab); }));
+document.querySelectorAll('#nav button').forEach(b => (b.onclick = () => { if (b.dataset.tab === 'repertorio') TABS.repertorio.folder = null; show(b.dataset.tab); }));
 $('#btn-export').onclick = () => exportBackup();
 $('#inp-import').onchange = e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; };
 window.onhashchange = () => { const n = location.hash.slice(1); if (n !== window.current) show(n); };
@@ -13,6 +13,11 @@ if (location.protocol.startsWith('http')) Guitar.load();
 show(location.hash.slice(1));
 Login.gate();
 $('#btn-logout').onclick = () => Login.lock();
+if (NUVEM.ligada()) {
+  $('#btn-guests').hidden = false;
+  $('#btn-guests').onclick = () => telaConvidados();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && NUVEM.convidado() && NUVEM.sessao()?.papel) NUVEM.sincronizar(); });
+}
 if (location.protocol.startsWith('http') && navigator.serviceWorker) {
   const hadVersion = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg =>

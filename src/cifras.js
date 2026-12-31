@@ -121,14 +121,15 @@ function editCifra(c, removeAsk, song, preset) {
     const tempos = h('select', {}, [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']].map(([v, t]) => h('option', { value: v }, t)));
     tempos.value = c.tempos || '4';
     const video = youtubePicker(c.youtube, name, author);
+    const apple = applePicker(c.apple, name, author);
     const save = h('button', { class: 'go' }, 'Salvar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
       const nome = name.value.trim(), texto = area.value.replace(/\u00a0/g, ' ').replace(/\s+$/, ''), autor = author.value.trim();
       if (!nome) return toast('Dê um nome para a música.');
       let sheetFile = (picked.partitura || picked.pdf)?.file;
-      const youtube = video.value();
-      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim() || youtube);
+      const youtube = video.value(), appleSong = apple.value();
+      const hasSheet = !!(c.id || sheetFile || picked.foto || texto.trim() || youtube || appleSong);
       if (!hasSheet && !song) return toast('Escolha uma foto, um PDF, um vídeo ou escreva a cifra.');
       save.disabled = true;
       const shots = picked.foto?.files;
@@ -167,10 +168,10 @@ function editCifra(c, removeAsk, song, preset) {
           if (!text.trim()) toast('Não achei texto nas fotos. Guardei as imagens.');
         }
       }
-      const same = text === (c.texto ?? '').replace(/\s+$/, '') && musicaId === (c.musicaId || '');
       result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots || preset ? findKeyInText(text) : ''),
-        bpm: bpm.value || '80', tempos: tempos.value, marcas: same ? c.marcas : [], bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
+        bpm: bpm.value || '80', tempos: tempos.value, bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (youtube) result.youtube = youtube; else delete result.youtube;
+      if (appleSong) result.apple = appleSong; else delete result.apple;
       if (sheetFile) {
         result.file = sheetFile;
         result.partitura = !!(picked.partitura || scan?.score);
@@ -189,7 +190,8 @@ function editCifra(c, removeAsk, song, preset) {
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),
       part('Fotos da cifra ou partitura (na ordem das páginas; o app lê e monta)', photos()),
       h('label', { class: 'field' }, 'BPM (velocidade)', bpm),
-      part('Música no YouTube (toca só com internet)', video.el),
+      part('Música no Apple Music (toca só com internet)', apple.el),
+      part('Música no YouTube (se houver Apple Music, ela vale)', video.el),
       h('label', { class: 'field' }, 'Tom original (ex.: G ou Am)', tom),
       h('label', { class: 'field' }, 'Compasso', tempos),
       h('div', { class: 'row actions-bar' }, save,
@@ -258,13 +260,14 @@ async function openViewer(c) {
     catch (e) { console.error(e); }
   }
   // com vídeo do YouTube, ele faz o papel da música (um áudio enviado antes continua guardado)
-  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
-  const song = video ? { id: 'yt:' + c.youtube.id } : c.musicaId ? await DB.get('musicas', c.musicaId) : null;
+  // com Apple Music, o player dela toca por conta própria e o ▶ do app só rola a cifra
+  const video = !c.apple && c.youtube ? ytPlayer(c.youtube.id) : null;
+  const song = video ? { id: 'yt:' + c.youtube.id } : !c.apple && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   const audio = video || Player.audio;
   const loaded = () => !!video || Player.id === song.id;
   const load = () => { if (!video) Player.load(song); };
   let original = !c.texto?.trim(), shift = c.transp || 0, font = +localStorage.getItem('fonte') || 16;
-  let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0, marking = false;
+  let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0;
   let raf = 0, auto = 0, part = 0, timer = 0, touched = 0, lock = null, lines = [], current = null, url, closed = false;
 
   const pages = h('div', { id: 'pages' });
@@ -273,7 +276,6 @@ async function openViewer(c) {
   const bpm = () => limit(+c.bpm || 80);
   const tempos = () => +c.tempos || 4;
   const beats = () => (+c.compassos || 64) * tempos();
-  const marks = () => c.marcas || [];
   const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const duration = () => (song ? audio.duration || 0 : beats() * 60 / bpm());
   const time = () => (song ? (loaded() ? audio.currentTime : 0) : beat * 60 / bpm());
@@ -314,12 +316,11 @@ async function openViewer(c) {
           h('span', { class: 'seg' }, withChords ? (p.chord ? chordButton(p.chord) : h('span', { class: 'chord hole' }, '\u200b')) : null,
             h('span', { class: 'lyr' }, p.text))))));
       }
-      const i = lines.push(el) - 1;
-      el.onclick = () => tapLine(i);
+      lines.push(el);
       return el;
     });
     pages.replaceChildren(...nodes);
-    karaoke();
+    locate();
   }
 
   async function drawOriginal() {
@@ -348,61 +349,29 @@ async function openViewer(c) {
     }
   }
 
-  // ----- karaokê e rolagem -----
-  // Devolve a linha que está sendo cantada e quanto dela já passou (0 a 1).
+  // ----- rolagem -----
+  // Devolve a linha em que a rolagem está e quanto dela já passou (0 a 1).
   function position(t) {
     const dur = duration();
     if (!lines.length || !dur) return null;
-    const m = song ? marks() : [];
-    if (!m.length) {
-      const x = Math.min(0.9999, t / dur) * lines.length;
-      return { i: Math.floor(x), part: x % 1 };
-    }
-    let k = -1;
-    while (k + 1 < m.length && m[k + 1].t <= t) k++;
-    if (k < 0) return null;
-    const end = m[k + 1]?.t ?? Math.min(dur, m[k].t + 6);
-    return { i: Math.min(m[k].line, lines.length - 1), part: Math.min(1, (t - m[k].t) / Math.max(0.3, end - m[k].t)) };
+    const x = Math.min(0.9999, t / dur) * lines.length;
+    return { i: Math.floor(x), part: x % 1 };
   }
-
-  function karaoke() {
-    const t = time();
-    const p = marking ? null : (t > 0 ? position(t) : null);
-    const el = p ? lines[p.i] : null;
+  function locate() {
+    const t = time(), p = t > 0 ? position(t) : null;
+    current = p ? lines[p.i] : null;
     part = p ? p.part : 0;
-    if (current !== el) {
-      current?.classList.remove('now');
-      current?.querySelectorAll('.sung,.active').forEach(x => x.classList.remove('sung', 'active'));
-      el?.classList.add('now');
-      current = el;
-    }
-    if (!el) return;
-    const lyr = [...el.querySelectorAll('.lyr')];
-    let done = p.part * lyr.reduce((s, x) => s + x.textContent.length, 0), active = null;
-    for (const x of lyr) {
-      const sung = done > 0;
-      x.classList.toggle('sung', sung);
-      const chord = x.parentElement.querySelector('button.chord');
-      if (chord && sung) active = chord;
-      done -= x.textContent.length;
-    }
-    const chords = el.querySelectorAll('button.chord');
-    if (!lyr.length && chords.length) active = chords[Math.floor(p.part * 0.999 * chords.length)];
-    chords.forEach(x => x.classList.toggle('active', x === active));
   }
 
   const readLine = () => pages.clientHeight * 0.35;
   const top = el => el.offsetTop - pages.offsetTop;
-  const marked = () => !!(song && marks().length);
   function follow() {
-    if (marking || Date.now() - touched < 3000) return;
+    if (Date.now() - touched < 3000) return;
     let y;
     if (original) y = duration() ? time() / duration() * pages.scrollHeight : 0;
-    else if (current) y = top(current) + (marked() ? 0 : part * current.offsetHeight);
+    else if (current) y = top(current) + part * current.offsetHeight;
     else return;
-    const goal = Math.max(0, y - readLine());
-    // com marcações a linha muda de uma vez, então a rolagem desliza até ela
-    auto = marked() && Math.abs(goal - pages.scrollTop) > 3 ? pages.scrollTop + Math.sign(goal - pages.scrollTop) * Math.max(1, Math.abs(goal - pages.scrollTop) * 0.12) : goal;
+    auto = Math.max(0, y - readLine());
     pages.scrollTop = auto;
   }
   // Se a pessoa rolar com o dedo: com música, espera 3 s; sem música, continua dali.
@@ -436,7 +405,7 @@ async function openViewer(c) {
     playBtn.textContent = playing() ? '⏸' : '▶';
     info.textContent = `${fmt(time())} / ${fmt(duration())}`;
     if (document.activeElement !== seek) seek.value = duration() ? time() / duration() * 1000 : 0;
-    karaoke();
+    locate();
   }
 
   const stopRoll = () => { rolling = false; countIn = 0; count.hidden = true; };
@@ -486,43 +455,6 @@ async function openViewer(c) {
   };
   playBtn.onclick = () => { wakeAudio(); toggle(); };
 
-  // ----- marcar o tempo de cada linha -----
-  const markBar = h('div', { class: 'bar mark-bar', hidden: true });
-  let nextLine = 0;
-  const showNext = () => {
-    lines.forEach((l, i) => l.classList.toggle('next', marking && i === nextLine));
-    lines[nextLine]?.scrollIntoView({ block: 'center' });
-  };
-  function tapLine(i) {
-    if (!marking) return;
-    c.marcas = [...marks(), { t: Math.max(0, audio.currentTime - 0.15), line: i }].sort((a, b) => a.t - b.t);
-    nextLine = i + 1;
-    save(); showNext();
-  }
-  const setMarking = on => {
-    marking = on;
-    markBar.hidden = !on;
-    pages.classList.toggle('marking', on);
-    if (on) {
-      nextLine = 0; c.marcas = []; save();
-      load();
-      applyRate();
-      audio.currentTime = 0; audio.play().catch(() => toast('Toque em ▶ para começar a música.'));
-    }
-    showNext();
-  };
-  markBar.append(
-    h('button', { class: 'primary big', onclick: () => { if (nextLine < lines.length) tapLine(nextLine); } }, 'Começou a linha destacada'),
-    h('button', { onclick: () => {
-      const m = marks();
-      if (!m.length) return;
-      const lastMark = m[m.length - 1];
-      c.marcas = m.slice(0, -1); nextLine = lastMark.line; audio.currentTime = Math.max(0, lastMark.t - 3);
-      save(); showNext();
-    } }, '↩ Desfazer'),
-    h('button', { onclick: () => { setMarking(false); audio.currentTime = 0; touched = 0; toast('Pronto! Agora a letra acompanha a música.'); } }, 'Concluir'),
-    h('span', { class: 'mute' }, 'Toque no botão quando cada linha começar. Se uma parte repetir, toque na própria linha.'));
-
   // ----- painéis -----
   const panel = h('div', { class: 'panel', hidden: true });
   let openPanel = '';
@@ -532,28 +464,25 @@ async function openViewer(c) {
   async function renderPanel() {
     panel.hidden = !openPanel;
     panel.classList.toggle('tall', openPanel === 'metro');
-    if (openPanel === 'metro') markBar.before(panel); else pages.before(panel);
+    if (openPanel === 'metro') controls.before(panel); else pages.before(panel);
     if (openPanel === 'ajustes') {
       const songs = (await DB.all('musicas')).sort(byName);
-      const link = async id => { c.musicaId = id; c.marcas = []; c.bpmMusica = 0; await save(); Player.stop(); openViewer(c); };
+      const link = async id => { c.musicaId = id; c.bpmMusica = 0; await save(); Player.stop(); openViewer(c); };
       const sel = h('select', { onchange: () => link(sel.value) }, h('option', { value: '' }, 'Nenhuma música'), songs.map(s => h('option', { value: s.id }, s.nome)));
       sel.value = c.musicaId || '';
       const changeFont = d => { font = Math.min(32, Math.max(11, font + d)); localStorage.setItem('fonte', font); pages.style.fontSize = font + 'px'; };
       panel.replaceChildren(...[
         h('div', { class: 'row' }, 'Tamanho da letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
         shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
-        video || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
+        video || c.apple || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
         song ? null : h('label', { class: 'row' }, 'Compassos da música (para a rolagem)',
           h('input', { type: 'number', min: 1, value: +c.compassos || 64, onchange: e => { c.compassos = String(Math.max(1, +e.target.value || 64)); save(); update(); } })),
         h('div', { class: 'row' },
-          song && !original ? step('🎤 Marcar tempo do karaokê', () => { if (marks().length && !confirm('Marcar de novo? As marcações atuais serão apagadas.')) return; openPanel = ''; renderPanel(); setMarking(true); }) : null,
-          song && marks().length ? step('Apagar marcações', () => { c.marcas = []; save(); renderPanel(); }) : null,
           c.file ? step(original ? 'Ver cifra' : 'Ver original', () => {
             if (original && !c.texto?.trim()) return toast('Não há cifra em texto. Toque em Editar para colar.');
             original = !original; draw(); renderPanel();
           }) : null,
           step('Editar', async () => { const next = await editCifra(c); if (next) openViewer(next); })),
-        song && !marks().length ? h('p', { class: 'mute' }, 'O karaokê está estimado. Use "Marcar tempo" uma vez para ficar no tempo certo.') : null,
       ].filter(Boolean));
     }
     if (openPanel === 'improviso') renderImpro();
@@ -650,16 +579,17 @@ async function openViewer(c) {
     if (e.code === 'Escape') closeViewer();
   };
 
+  const controls = h('div', { class: 'bar controls' }, playBtn,
+    h('button', { onclick: () => { stopRoll(); beat = 0; if (song && loaded()) audio.currentTime = 0; pages.scrollTop = 0; touched = 0; update(); } }, '⏮'),
+    seek, info);
   const viewer = h('div', { id: 'viewer' },
     h('div', { class: 'bar' },
       h('button', { onclick: () => closeViewer() }, '←'),
       h('b', { class: 'title' }, c.nome),
       h('button', { onclick: () => togglePanel('improviso') }, '🎸 Improvisar'),
       h('button', { onclick: () => togglePanel('ajustes') }, '⚙ Ajustes')),
-    panel, video?.el, pages, markBar,
-    h('div', { class: 'bar controls' }, playBtn,
-      h('button', { onclick: () => { stopRoll(); beat = 0; if (song && loaded()) audio.currentTime = 0; pages.scrollTop = 0; touched = 0; update(); } }, '⏮'),
-      seek, info),
+    panel, c.apple ? applePlayer(c.apple) : video?.el, pages,
+    controls,
     tempo.el,
     tools,
     count);

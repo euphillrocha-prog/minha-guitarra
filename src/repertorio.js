@@ -141,7 +141,7 @@ TABS.repertorio = {
         const ask = `Apagar "${e.nome}"?${e.cifra && e.song ? ' A cifra e o áudio serão apagados.' : ''}`;
         await saved(await editCifra(e.cifra || {}, ask, e.cifra ? undefined : e.song), el, false);
       }, e.song ? { 'data-song': e.song.id } : {});
-      const kind = [e.cifra && (e.cifra.partitura ? 'Partitura' : 'Cifra'), e.cifra?.youtube ? 'YouTube' : e.song && 'Áudio'].filter(Boolean).join(' · ');
+      const kind = [e.cifra && (e.cifra.partitura ? 'Partitura' : 'Cifra'), e.cifra?.apple ? 'Apple Music' : e.cifra?.youtube ? 'YouTube' : e.song && 'Áudio'].filter(Boolean).join(' · ');
       line.querySelector('.name').append(h('small', {}, [who, kind].filter(Boolean).join(' • ')));
       line.prepend(cover(who || NO_AUTHOR, photos.get(plainName(who)), 'thumb'));
       return line;

@@ -215,3 +215,52 @@ function ytPlayer(id) {
     destroy() { gone = true; wanted = false; player?.destroy(); },
   };
 }
+
+// ---------- Apple Music: player oficial da Apple na tela da música ----------
+// Link de uma música (ou álbum) do Apple Music → endereço do player. Qualquer outra coisa → ''.
+function appleEmbed(link) {
+  const m = String(link).trim().match(/^https:\/\/(?:embed\.|geo\.)?music\.apple\.com(\/[a-z]{2}\/(?:album|song)\/[^\s"'<>]+)$/i);
+  return m ? 'https://embed.music.apple.com' + m[1] : '';
+}
+function applePlayer(song) {
+  const src = appleEmbed(song.url);
+  if (!src) return null;
+  return h('div', { class: 'am-player' }, h('iframe', { src, title: 'Apple Music', loading: 'lazy', allow: 'autoplay *; encrypted-media *; clipboard-write',
+    sandbox: 'allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation' }));
+}
+// Busca pública da Apple (não precisa de chave). Usa JSONP para funcionar em qualquer navegador.
+function appleSearch(term) {
+  return new Promise((resolve, reject) => {
+    const name = 'apple' + uid(), script = h('script');
+    const end = () => { clearTimeout(timer); delete window[name]; script.remove(); };
+    const timer = setTimeout(() => { end(); reject(new Error('tempo esgotado')); }, 10000);
+    window[name] = data => { end(); resolve(data.results || []); };
+    script.onerror = () => { end(); reject(new Error('sem conexão')); };
+    script.src = `https://itunes.apple.com/search?country=BR&media=music&entity=song&limit=8&term=${encodeURIComponent(term)}&callback=${name}`;
+    document.head.append(script);
+  });
+}
+function applePicker(current, name, author) {
+  let song = current || null;
+  const chosen = h('div', { class: 'yt-chosen' }), results = h('div', { class: 'yt-results' });
+  const q = h('input', { type: 'search', placeholder: 'Nome da música e do ministério', enterkeyhint: 'search' });
+  const link = h('input', { type: 'url', placeholder: 'ou cole aqui o link do Apple Music' });
+  const show = () => chosen.replaceChildren(...(song ? [h('span', {}, '🍎 ' + song.titulo), h('button', { type: 'button', onclick: () => { song = null; show(); } }, 'Tirar')] : []));
+  const pick = next => { song = next; results.replaceChildren(); link.value = ''; show(); };
+  const search = async () => {
+    const term = q.value.trim() || `${name.value} ${author.value}`.trim();
+    if (!term) return toast('Escreva o nome da música.');
+    q.value = term;
+    results.replaceChildren(h('p', { class: 'mute' }, 'Procurando…'));
+    try {
+      const found = (await appleSearch(term)).filter(r => appleEmbed(r.trackViewUrl));
+      results.replaceChildren(...(found.length ? found.map(r => h('button', { type: 'button', onclick: () => pick({ url: r.trackViewUrl, titulo: `${r.trackName} · ${r.artistName}` }) },
+        h('b', {}, r.trackName), h('small', {}, r.artistName))) : [h('p', { class: 'mute' }, 'Não achei. Tente outro nome ou cole o link.')]));
+    } catch (e) { console.error(e); results.replaceChildren(h('p', { class: 'mute' }, 'Não consegui pesquisar agora. Cole o link da música.')); }
+  };
+  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
+  link.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+  link.oninput = () => { if (appleEmbed(link.value)) pick({ url: link.value.trim(), titulo: name.value.trim() || 'Música do Apple Music' }); };
+  show();
+  return { el: h('div', { class: 'web-box' }, chosen, h('div', { class: 'row nowrap' }, q, h('button', { type: 'button', onclick: search }, 'Buscar')), results, link), value: () => song };
+}

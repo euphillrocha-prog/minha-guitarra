@@ -368,7 +368,11 @@ header h1{font-size:16px}
 .yt-chosen:not(:empty) .yt-item{border-color:var(--acc)}
 .yt-player{flex:none;height:200px;background:#000}
 .yt-player iframe{width:100%;height:100%;border:0;display:block}
-#viewer .yt-player~#pages.sheet{padding-bottom:60px;min-height:0}
+.yt-box{flex:none}
+.yt-bar{flex:none;display:flex;justify-content:center;gap:8px;padding:6px 8px}
+.yt-bar button{border-radius:999px;padding:6px 16px;min-height:0;font-size:14px}
+.yt-bar button:disabled{opacity:.4}
+#viewer .yt-box~#pages.sheet{padding-bottom:60px;min-height:0}
 .song-dialog .found{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%}
 .found span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .found em{font-style:normal;color:var(--acc);font-size:14px;flex:none}

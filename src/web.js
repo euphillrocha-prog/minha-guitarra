@@ -215,3 +215,22 @@ function ytPlayer(id) {
     destroy() { gone = true; wanted = false; player?.destroy(); },
   };
 }
+
+// Barra do vídeo na tela da música: abrir, diminuir, aumentar e fechar.
+const VIDEO_SIZES = [130, 200, 270, 340];
+function videoArea(c, video, reopen) {
+  if (!c.youtube) return null;
+  if (!video) return h('div', { class: 'yt-bar' }, h('button', { onclick: () => reopen(true) }, '▶ YouTube'));
+  let size = VIDEO_SIZES.indexOf(+localStorage.getItem('videoAltura'));
+  if (size < 0) size = 1;
+  const resize = d => {
+    size = Math.min(VIDEO_SIZES.length - 1, Math.max(0, size + d));
+    localStorage.setItem('videoAltura', VIDEO_SIZES[size]);
+    video.el.style.height = VIDEO_SIZES[size] + 'px';
+    smaller.disabled = !size; bigger.disabled = size === VIDEO_SIZES.length - 1;
+  };
+  const smaller = h('button', { onclick: () => resize(-1) }, '− Menor');
+  const bigger = h('button', { onclick: () => resize(1) }, '+ Maior');
+  resize(0);
+  return h('div', { class: 'yt-box' }, video.el, h('div', { class: 'yt-bar' }, smaller, bigger, h('button', { onclick: () => reopen(false) }, '✕ Fechar vídeo')));
+}

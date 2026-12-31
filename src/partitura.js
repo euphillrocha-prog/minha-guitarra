@@ -250,9 +250,9 @@ const SYMBOLS = [['rs', '𝄆 Começo da repetição'], ['re', '𝄇 Fim da repe
   ['segno', '𝄋 Segno'], ['ds', 'D.S.: voltar ao Segno'], ['dc', 'D.C.: voltar ao início'], ['tocoda', 'Pular para o Coda'], ['coda', '𝄌 Coda'], ['fine', 'Fine: acaba aqui']];
 const BADGES = { rs: '𝄆', re: '𝄇', segno: '𝄋', ds: 'D.S.', dc: 'D.C.', tocoda: 'vai ao 𝄌', coda: '𝄌', fine: 'Fine' };
 
-async function openScore(c) {
+async function openScore(c, opts = {}) {
   closeViewer();
-  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  const video = c.youtube && opts.video ? ytPlayer(c.youtube.id) : null;
   const song = !video && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   let list = [], order = [], cells = [], at = 0, playing = false, counting = 0, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
   let zoom = +localStorage.getItem('zoomPartitura') || 1;
@@ -399,7 +399,7 @@ async function openScore(c) {
       h('b', { class: 'title' }, c.nome),
       markBtn,
       h('button', { onclick: async () => { stop(); const next2 = await editCifra(c); if (next2) openViewer(next2); } }, '✏️')),
-    hint, video?.el, pages,
+    hint, videoArea(c, video, open => openViewer(c, { video: open, scroll: pages.scrollTop })), pages,
     h('div', { class: 'bar controls' }, playBtn, h('button', { onclick: () => { stop(); at = 0; pages.scrollTop = 0; show(false); } }, '⏮'), info),
     tempo.el,
     h('div', { class: 'bar tools' },
@@ -408,7 +408,7 @@ async function openScore(c) {
     count);
   document.body.append(viewer);
   document.body.classList.add('viewing');
-  video?.mount();
+  if (video) { video.mount(); video.play(); }
   closeViewer = () => {
     closed = true; stop(); video?.destroy(); viewer.remove(); document.body.classList.remove('viewing');
     lock?.release().catch(() => {});

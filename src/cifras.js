@@ -248,8 +248,8 @@ function bpmRow(set, step, tap) {
   return { el, show: v => { if (document.activeElement !== input) input.value = v; } };
 }
 
-async function openViewer(c) {
-  if (c.partitura) return openScore(c);
+async function openViewer(c, opts = {}) {
+  if (c.partitura) return openScore(c, opts);
   closeViewer();
   // cifras enviadas antes desta versão: lê o PDF na primeira abertura
   if (c.texto === undefined && isPdf(c.file)) {
@@ -257,7 +257,8 @@ async function openViewer(c) {
     catch (e) { console.error(e); }
   }
   // com vídeo do YouTube, ele faz o papel da música (um áudio enviado antes continua guardado)
-  const video = c.youtube ? ytPlayer(c.youtube.id) : null;
+  // o vídeo começa fechado: sem ele, o ▶ só rola a cifra pelo BPM
+  const video = c.youtube && opts.video ? ytPlayer(c.youtube.id) : null;
   const song = video ? { id: 'yt:' + c.youtube.id } : c.musicaId ? await DB.get('musicas', c.musicaId) : null;
   const audio = video || Player.audio;
   const loaded = () => !!video || Player.id === song.id;
@@ -470,7 +471,7 @@ async function openViewer(c) {
       panel.replaceChildren(...[
         h('div', { class: 'row' }, 'Tamanho da letra', step('A−', () => changeFont(-2)), step('A+', () => changeFont(2))),
         shift && song ? h('p', { class: 'mute' }, 'A música continua no tom original; só a cifra mudou.') : null,
-        video || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
+        c.youtube || !songs.length ? null : h('div', { class: 'row' }, 'Áudio guardado', sel),
         song ? null : h('label', { class: 'row' }, 'Compassos da música (para a rolagem)',
           h('input', { type: 'number', min: 1, value: +c.compassos || 64, onchange: e => { c.compassos = String(Math.max(1, +e.target.value || 64)); save(); update(); } })),
         h('div', { class: 'row' },
@@ -584,7 +585,7 @@ async function openViewer(c) {
       h('b', { class: 'title' }, c.nome),
       h('button', { onclick: () => togglePanel('improviso') }, '🎸 Improvisar'),
       h('button', { onclick: () => togglePanel('ajustes') }, '⚙ Ajustes')),
-    panel, video?.el, pages,
+    panel, videoArea(c, video, open => openViewer(c, { video: open, scroll: pages.scrollTop })), pages,
     controls,
     tempo.el,
     tools,
@@ -592,7 +593,7 @@ async function openViewer(c) {
   document.body.append(viewer);
   document.body.classList.add('viewing');
   document.addEventListener('keydown', onKey);
-  if (video) video.mount();
+  if (video) { video.mount(); video.play(); }
   if (song) { load(); applyRate(); }
   refreshTools();
 
@@ -610,6 +611,7 @@ async function openViewer(c) {
 
   await draw();
   if (closed) return;
+  pages.scrollTop = opts.scroll || 0;
   // descobre sozinho o andamento da música vinculada
   if (song && !video && !c.bpmMusica) {
     detectBpm(song.file).then(found => {

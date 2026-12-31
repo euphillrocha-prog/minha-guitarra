@@ -311,7 +311,7 @@ async function openViewer(c) {
       else {
         const withChords = b.chords.length > 0;
         el.append(...splitLine(b.lyric, b.chords).map(word => h('span', { class: 'word' }, word.map(p =>
-          h('span', { class: 'seg' }, withChords ? (p.chord ? chordButton(p.chord) : h('span', { class: 'chord' }, '\u00a0')) : null,
+          h('span', { class: 'seg' }, withChords ? (p.chord ? chordButton(p.chord) : h('span', { class: 'chord hole' }, '\u200b')) : null,
             h('span', { class: 'lyr' }, p.text))))));
       }
       const i = lines.push(el) - 1;

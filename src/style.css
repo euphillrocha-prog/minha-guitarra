@@ -387,3 +387,5 @@ header h1{font-size:16px}
 .home-actions .find-song{background:#ffffff0d;border:1.5px solid var(--acc);color:var(--acc)}
 #tab-repertorio .home-actions{align-items:center}
 #tab-repertorio .home-actions button{height:56px;margin:0;padding:0 12px;font-size:16px;box-sizing:border-box}
+/* sem acorde, o pedaço da palavra não ganha espaço extra ("li vrar" → "livrar") */
+.sheet .chord.hole{padding:0}

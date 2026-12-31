@@ -399,6 +399,8 @@ header h1{font-size:16px}
 .home-actions .find-song{background:#ffffff0d;border:1.5px solid var(--acc);color:var(--acc)}
 #tab-repertorio .home-actions{align-items:center}
 #tab-repertorio .home-actions button{height:56px;margin:0;padding:0 12px;font-size:16px;box-sizing:border-box}
+/* sem acorde, o pedaço da palavra não ganha espaço extra ("li vrar" → "livrar") */
+.sheet .chord.hole{padding:0}
 </style>
 </head>
 <body>
@@ -2414,7 +2416,7 @@ async function openViewer(c) {
       else {
         const withChords = b.chords.length > 0;
         el.append(...splitLine(b.lyric, b.chords).map(word => h('span', { class: 'word' }, word.map(p =>
-          h('span', { class: 'seg' }, withChords ? (p.chord ? chordButton(p.chord) : h('span', { class: 'chord' }, '\u00a0')) : null,
+          h('span', { class: 'seg' }, withChords ? (p.chord ? chordButton(p.chord) : h('span', { class: 'chord hole' }, '\u200b')) : null,
             h('span', { class: 'lyr' }, p.text))))));
       }
       const i = lines.push(el) - 1;

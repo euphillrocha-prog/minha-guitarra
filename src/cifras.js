@@ -283,11 +283,10 @@ async function openViewer(c, opts = {}) {
   const loaded = () => Player.id === song.id;
   const load = () => Player.load(song);
   let original = !c.texto?.trim(), shift = c.transp || 0, font = +localStorage.getItem('fonte') || 16;
-  let beat = 0, rolling = false, last = 0, acc = 0, countIn = 0;
+  let beat = 0, rolling = false, last = 0;
   let raf = 0, auto = 0, part = 0, timer = 0, touched = 0, lock = null, lines = [], current = null, url, closed = false;
 
   const pages = h('div', { id: 'pages' });
-  const count = h('div', { id: 'count', hidden: true });
   const limit = v => Math.min(300, Math.max(20, Math.round(v)));
   const bpm = () => limit(+c.bpm || 80);
   const tempos = () => +c.tempos || 4;
@@ -476,7 +475,7 @@ async function openViewer(c, opts = {}) {
     locate();
   }
 
-  const stopRoll = () => { rolling = false; countIn = 0; count.hidden = true; };
+  const stopRoll = () => { rolling = false; };
   let metro = false;
   const dots = h('div', { class: 'dots' });
   const flash = i => [...dots.children].forEach((d, k) => d.classList.toggle('lit', k === i));
@@ -490,19 +489,12 @@ async function openViewer(c, opts = {}) {
   const frame = now => {
     const delta = Math.min(0.1, (now - last) / 1000) * bpm() / 60;
     last = now;
-    const before = Math.floor(acc);
-    acc += delta;
-    const tick = Math.floor(acc) !== before;
     if (rolling) {
-      if (countIn > 0) {
-        if (tick) { countIn--; if (countIn) { Metro.sound(1); count.textContent = countIn; } else { count.hidden = true; if (metro) startMetro(); } }
-      } else {
-        beat = Math.min(beats(), beat + delta);
-        if (beat >= beats()) stopRoll();
-      }
+      beat = Math.min(beats(), beat + delta);
+      if (beat >= beats()) stopRoll();
     }
     update();
-    if (playing() && !countIn) follow();
+    if (playing()) follow();
     raf = requestAnimationFrame(frame);
   };
 
@@ -517,9 +509,8 @@ async function openViewer(c, opts = {}) {
     }
     if (rolling) { stopRoll(); if (metro) startMetro(); return; }
     if (beat >= beats()) beat = 0;
-    Metro.stop(); // volta junto com a música, depois da contagem
-    rolling = true; acc = 0; countIn = tempos(); last = performance.now();
-    count.textContent = countIn; count.hidden = false; Metro.sound(2);
+    rolling = true; last = performance.now();
+    if (metro) startMetro(); // o primeiro clique cai junto com o começo
   };
   playBtn.onclick = () => { wakeAudio(); toggle(); };
 
@@ -661,8 +652,7 @@ async function openViewer(c, opts = {}) {
     panel, videoArea(c, video, open => openViewer(c, { video: open, scroll: pages.scrollTop })), pages,
     controls,
     tempo.el,
-    tools,
-    count);
+    tools);
   document.body.append(viewer);
   document.body.classList.add('viewing');
   document.addEventListener('keydown', onKey);

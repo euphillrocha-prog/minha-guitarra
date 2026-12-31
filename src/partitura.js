@@ -254,7 +254,7 @@ async function openScore(c, opts = {}) {
   closeViewer();
   const video = c.youtube && opts.video ? ytPlayer(c.youtube.id) : null;
   const song = !video && c.musicaId ? await DB.get('musicas', c.musicaId) : null;
-  let list = [], order = [], cells = [], at = 0, playing = false, counting = 0, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
+  let list = [], order = [], cells = [], at = 0, playing = false, marking = false, metro = false, closed = false, raf = 0, next = 0, lock = null;
   let zoom = +localStorage.getItem('zoomPartitura') || 1;
   const bpm = () => Math.min(300, Math.max(20, +c.bpm || 80));
   // vale o escolhido na tela; senão o lido na partitura (até ali); senão o do cadastro
@@ -264,7 +264,7 @@ async function openScore(c, opts = {}) {
     return { 2: '2/4', 3: '3/4', 6: '6/8' }[c.tempos] || '4/4';
   };
   const tempos = () => pulses(formulaAt(order[at] || 0));
-  const formula = h('select', { 'aria-label': 'Compasso', onchange: () => { c.formula = formula.value; save(); if (playing && !counting) { next = performance.now() + length(); clicks(); } show(false); } });
+  const formula = h('select', { 'aria-label': 'Compasso', onchange: () => { c.formula = formula.value; save(); if (playing) { next = performance.now() + length(); clicks(); } show(false); } });
   const showFormula = () => {
     const now = formulaAt(order[at] || 0);
     const auto = list.some(m => m.formula);
@@ -273,7 +273,6 @@ async function openScore(c, opts = {}) {
   };
   const save = () => DB.put('cifras', c);
   const pages = h('div', { id: 'pages', class: 'score' }, h('p', {}, 'Separando os compassos…'));
-  const count = h('div', { id: 'count', hidden: true });
   const info = h('span', { class: 'mute' });
   const hint = h('div', { class: 'bar score-hint', hidden: true }, 'Toque num compasso para pôr ou tirar um símbolo.');
   const playBtn = h('button', { class: 'primary' }, '▶');
@@ -353,7 +352,7 @@ async function openScore(c, opts = {}) {
 
   const length = () => 60000 / bpm() * tempos();
   function stop() {
-    playing = false; counting = 0; count.hidden = true; cancelAnimationFrame(raf); Metro.stop();
+    playing = false; cancelAnimationFrame(raf); Metro.stop();
     if (song && Player.id === song.id) Player.audio.pause();
     show(false);
   }
@@ -365,12 +364,7 @@ async function openScore(c, opts = {}) {
   };
   const frame = now => {
     if (!playing) return;
-    if (counting) {
-      if (now >= next) {
-        counting--; next += 60000 / bpm();
-        if (counting) { count.textContent = counting; Metro.sound(1); } else { count.hidden = true; go(); }
-      }
-    } else if (now >= next) {
+    if (now >= next) {
       if (at + 1 >= order.length) { stop(); at = 0; return; }
       const before = tempos(); at++; next += length(); show();
       if (metro && tempos() !== before) clicks();
@@ -381,13 +375,13 @@ async function openScore(c, opts = {}) {
     if (!list.length) return;
     wakeAudio();
     if (playing) return stop();
-    playing = true; counting = tempos() < 3 ? tempos() * 2 : tempos(); next = performance.now() + 60000 / bpm();
-    count.textContent = counting; count.hidden = false; Metro.sound(2); show();
+    playing = true;
+    go();
     raf = requestAnimationFrame(frame);
   };
 
   const setZoom = d => { zoom = Math.min(2.2, Math.max(0.6, zoom + d)); localStorage.setItem('zoomPartitura', zoom); if (list.length) layout(); };
-  const setBpm = v => { c.bpm = String(Math.min(300, Math.max(20, Math.round(v)))); save(); show(false); if (playing && !counting) clicks(); };
+  const setBpm = v => { c.bpm = String(Math.min(300, Math.max(20, Math.round(v)))); save(); show(false); if (playing) clicks(); };
   const tempo = bpmRow(setBpm, d => setBpm(bpm() + d), tapper(setBpm));
   const markBtn = h('button', { onclick: () => { stop(); marking = !marking; markBtn.classList.toggle('on', marking); hint.hidden = !marking; } }, '🔁 Símbolos');
   const metroBtn = h('button', { onclick: () => { wakeAudio(); metro = !metro; metroBtn.classList.toggle('on', metro); if (metro || !playing) clicks(); else Metro.stop(); } }, '⏱ Cliques');
@@ -402,8 +396,7 @@ async function openScore(c, opts = {}) {
     tempo.el,
     h('div', { class: 'bar tools' },
       h('button', { onclick: () => setZoom(-0.15) }, 'A−'), h('button', { onclick: () => setZoom(0.15) }, 'A+'),
-      formula, metroBtn),
-    count);
+      formula, metroBtn));
   document.body.append(viewer);
   document.body.classList.add('viewing');
   if (video) { video.mount(); video.play(); }

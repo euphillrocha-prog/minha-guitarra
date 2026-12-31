@@ -1860,22 +1860,20 @@ function studyMetro(start) {
   return h('div', { class: 'row' }, button, h('button', { onclick: () => change(-5) }, '−5'), value, h('button', { onclick: () => change(5) }, '+5'));
 }
 
+// Todas as escalas, no tom escolhido. Cada uma abre o desenho no braço inteiro.
+const SCALE_GROUPS = [
+  ['Escalas', ['Escala maior', 'Menor natural', 'Menor harmônica', 'Menor melódica', 'Pentatônica maior', 'Pentatônica menor', 'Blues']],
+  ['Modos', ['Dórico', 'Frígio', 'Lídio', 'Mixolídio', 'Lócrio', 'Lídio b7', 'Alterada']],
+  ['Arpejos', ['Arpejo maior', 'Arpejo menor', 'Arpejo maj7', 'Arpejo m7', 'Arpejo 7', 'Arpejo m7(b5)']],
+];
+
 TABS.estudo = {
-  part: backFromGoogle ? 'aulas' : 'trilha',
-  open: new Set(), // seções abertas, para continuar de onde parou
+  part: 'aulas',
+  root: 'A',
+  open: new Set(), // o que está aberto, para continuar de onde parou
   leave() { Study.stopAll(); },
   async render(el) {
     Study.stopAll();
-    const done = new Set((await DB.all('estudo')).map(x => x.id));
-    const updaters = [];
-    const refresh = () => updaters.forEach(f => f());
-    const check = (id, label, after) => {
-      const box = h('input', { type: 'checkbox', checked: done.has(id), onchange: async () => {
-        if (box.checked) { done.add(id); await DB.put('estudo', { id }); } else { done.delete(id); await DB.del('estudo', id); }
-        after?.(box.checked); refresh();
-      } });
-      return h('label', { class: 'row check' }, box, label);
-    };
     // o conteúdo só é montado quando a seção abre
     const section = (key, cls, summary, build) => {
       const body = h('div');
@@ -1888,56 +1886,22 @@ TABS.estudo = {
     const body = h('div');
     const tab = (part, label) => h('button', { class: this.part === part ? 'on' : '', onclick: () => { this.part = part; this.render(el); window.scrollTo(0, 0); } }, label);
     el.replaceChildren(h('h2', {}, 'Estudo'),
-      h('div', { class: 'subtabs' }, tab('trilha', '🧭 Trilha'), tab('tecnicas', '🎸 Técnicas'), tab('velocidade', '⚡ Velocidade'), tab('base', '🎧 Improvisar'), tab('aulas', '🎬 Aulas')),
+      h('div', { class: 'subtabs' }, tab('aulas', '🎬 Aulas'), tab('base', '🎧 Improvisar'), tab('escalas', '🎼 Escalas')),
       body);
-    if (this.part === 'tecnicas') return renderTechniques(body, done, check, section);
-    if (this.part === 'velocidade') return renderSpeed(body);
     if (this.part === 'base') return renderBacking(body);
-    if (this.part === 'aulas') return renderLessons(body, done, section);
-
-    const total = h('p', { class: 'mute' });
-    const bar = h('progress', { max: LESSONS.length + STAGES.length });
-    updaters.push(() => {
-      const n = LESSONS.filter(l => done.has(l.id)).length, t = STAGES.filter(s => done.has(s.id + '-teste')).length;
-      total.textContent = `${n} de ${LESSONS.length} lições · ${t} de ${STAGES.length} testes`;
-      bar.value = n + t;
-    });
-    const stages = STAGES.map((st, n) => {
-      const summary = h('summary');
-      updaters.push(() => {
-        const got = st.lessons.filter((_, i) => done.has(`${st.id}-${i}`)).length;
-        summary.textContent = `${done.has(st.id + '-teste') ? '✅ ' : ''}Etapa ${n + 1} · ${st.title} (${got}/${st.lessons.length})`;
-      });
-      return section(st.id, 'card stage', summary, () => [
-        ...st.lessons.map((l, i) => {
-          const id = `${st.id}-${i}`, title = h('summary');
-          const label = () => (title.textContent = `${done.has(id) ? '✅ ' : ''}${l.kind}: ${l.title}`);
-          label();
-          return section(id, 'lesson', title, () => [...l.blocks.map(studyBlock), studyMetro(st.bpm), check(id, 'Já domino', label)]);
-        }),
-        h('div', { class: 'test' }, h('b', {}, 'Teste para avançar'), h('p', {}, st.test), check(st.id + '-teste', 'Passei no teste')),
-      ]);
-    });
-    refresh();
-    body.append(h('div', { class: 'card' },
-      h('p', {}, 'Foco em velocidade, escalas e improviso. Rotina de 45 minutos: 20 de velocidade, 10 de escala e 15 de improviso.'),
-      bar, total),
-      section('braco', 'card', h('summary', {}, '🗺 Braço interativo (consulta)'), () => [this.fretTool()]),
-      ...stages);
+    if (this.part === 'escalas') return this.renderScales(body, section);
+    const done = new Set((await DB.all('estudo')).map(x => x.id));
+    return renderLessons(body, done, section);
   },
-  fret: { root: 'A', shape: 'Pentatônica menor' },
-  fretTool() {
-    const box = h('div');
+  renderScales(body, section) {
     const draw = () => {
-      const sel = (key, opts) => {
-        const s = h('select', { onchange: e => { this.fret[key] = e.target.value; draw(); } }, opts.map(o => h('option', { value: o }, o)));
-        s.value = this.fret[key];
-        return s;
-      };
-      box.replaceChildren(h('div', { class: 'row' }, sel('root', NOTES), sel('shape', Object.keys(SHAPES))), ...fretboard(this.fret.root, this.fret.shape));
+      const root = h('select', { onchange: e => { this.root = e.target.value; draw(); } }, NOTES.map(n => h('option', { value: n }, n)));
+      root.value = this.root;
+      body.replaceChildren(h('label', { class: 'row' }, 'Tom', root),
+        ...SCALE_GROUPS.flatMap(([title, shapes]) => [h('h3', {}, title),
+          ...shapes.map(shape => section('escala:' + shape, 'card', h('summary', {}, `${shape} de ${this.root}`), () => fretboard(this.root, shape)))]));
     };
     draw();
-    return box;
   },
 };
 

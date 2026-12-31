@@ -1860,16 +1860,8 @@ function studyMetro(start) {
   return h('div', { class: 'row' }, button, h('button', { onclick: () => change(-5) }, '−5'), value, h('button', { onclick: () => change(5) }, '+5'));
 }
 
-// Todas as escalas, no tom escolhido. Cada uma abre o desenho no braço inteiro.
-const SCALE_GROUPS = [
-  ['Escalas', ['Escala maior', 'Menor natural', 'Menor harmônica', 'Menor melódica', 'Pentatônica maior', 'Pentatônica menor', 'Blues']],
-  ['Modos', ['Dórico', 'Frígio', 'Lídio', 'Mixolídio', 'Lócrio', 'Lídio b7', 'Alterada']],
-  ['Arpejos', ['Arpejo maior', 'Arpejo menor', 'Arpejo maj7', 'Arpejo m7', 'Arpejo 7', 'Arpejo m7(b5)']],
-];
-
 TABS.estudo = {
   part: 'aulas',
-  root: 'A',
   open: new Set(), // o que está aberto, para continuar de onde parou
   leave() { Study.stopAll(); },
   async render(el) {
@@ -1886,22 +1878,11 @@ TABS.estudo = {
     const body = h('div');
     const tab = (part, label) => h('button', { class: this.part === part ? 'on' : '', onclick: () => { this.part = part; this.render(el); window.scrollTo(0, 0); } }, label);
     el.replaceChildren(h('h2', {}, 'Estudo'),
-      h('div', { class: 'subtabs' }, tab('aulas', '🎬 Aulas'), tab('base', '🎧 Improvisar'), tab('escalas', '🎼 Escalas')),
+      h('div', { class: 'subtabs' }, tab('aulas', '🎬 Aulas'), tab('base', '🎧 Treino')),
       body);
     if (this.part === 'base') return renderBacking(body);
-    if (this.part === 'escalas') return this.renderScales(body, section);
     const done = new Set((await DB.all('estudo')).map(x => x.id));
     return renderLessons(body, done, section);
-  },
-  renderScales(body, section) {
-    const draw = () => {
-      const root = h('select', { onchange: e => { this.root = e.target.value; draw(); } }, NOTES.map(n => h('option', { value: n }, n)));
-      root.value = this.root;
-      body.replaceChildren(h('label', { class: 'row' }, 'Tom', root),
-        ...SCALE_GROUPS.flatMap(([title, shapes]) => [h('h3', {}, title),
-          ...shapes.map(shape => section('escala:' + shape, 'card', h('summary', {}, `${shape} de ${this.root}`), () => fretboard(this.root, shape)))]));
-    };
-    draw();
   },
 };
 

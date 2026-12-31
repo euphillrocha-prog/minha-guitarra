@@ -389,3 +389,9 @@ header h1{font-size:16px}
 #tab-repertorio .home-actions button{height:56px;margin:0;padding:0 12px;font-size:16px;box-sizing:border-box}
 /* sem acorde, o pedaço da palavra não ganha espaço extra ("li vrar" → "livrar") */
 .sheet .chord.hole{padding:0}
+/* autores em lista compacta: iniciais pequenas com o nome ao lado */
+#tab-repertorio .author-grid{grid-template-columns:1fr;gap:8px}
+.author-grid .tile{display:grid;grid-template-columns:52px 1fr;column-gap:12px;align-items:center;background:#ffffff0d;border:1px solid #ffffff14;border-radius:16px;padding:8px}
+.author-grid .tile .cover{grid-row:span 2;width:52px;font-size:18px;border-radius:12px;margin:0;box-shadow:none}
+.author-grid .tile b{align-self:end;-webkit-line-clamp:1}
+.author-grid .tile small{align-self:start}

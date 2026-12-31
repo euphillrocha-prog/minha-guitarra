@@ -178,7 +178,7 @@ TABS.repertorio = {
     const actions = h('div', { class: 'home-actions' },
       h('button', { class: 'primary new-song', onclick: async () => saved(await editCifra({}), el) }, '+ Nova música'),
       h('button', { class: 'find-song', onclick: () => searchSong(el) }, '🔍 Pesquisar'));
-    // autores em destaque: quadrados grandes, dois por linha
+    // autores em lista, abaixo das músicas
     const grid = h('div', { class: 'author-grid' }, cards.map(g => h('button', { class: 'tile', title: g.name, onclick: () => open(g.key) },
       cover(g.name, photos.get(g.key)), h('b', {}, g.name), h('small', {}, g.entries.length === 1 ? '1 música' : `${g.entries.length} músicas`))));
     // o começo do código de cada música é a hora em que ela foi cadastrada
@@ -195,7 +195,7 @@ TABS.repertorio = {
       h('h2', { class: 'greeting' }, 'Seu louvor,', h('br'), 'sempre à mão'),
       h('p', { class: 'tagline' }, 'Ensaie e toque sem complicação'),
       search, actions,
-      ...(entries.length ? [authorsTitle, grid, songsTitle, list] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "+ Nova música" para subir a primeira.')])]);
+      ...(entries.length ? [songsTitle, list, authorsTitle, grid] : [h('p', { class: 'mute' }, 'Nenhuma música ainda. Toque em "+ Nova música" para subir a primeira.')])]);
     fill(recent);
   },
   leave() { closeViewer(); this.author = null; },

@@ -121,6 +121,14 @@ function editCifra(c, removeAsk, song, preset) {
     const tempos = h('select', {}, [['4', '4/4'], ['3', '3/4'], ['2', '2/4'], ['6', '6/8']].map(([v, t]) => h('option', { value: v }, t)));
     tempos.value = c.tempos || '4';
     const video = youtubePicker(c.youtube, name, author);
+    const folder = h('select', {});
+    const current = (c.id ? c.pasta : c.pasta || song?.pasta) || '';
+    const folderOptions = names => {
+      folder.replaceChildren(...['', ...new Set([...names, current].filter(Boolean))].map(n => h('option', { value: n }, n || 'Sem pasta')));
+      folder.value = current;
+    };
+    folderOptions(savedFolders());
+    Promise.all([DB.all('cifras'), DB.all('musicas')]).then(([a, b]) => folderOptions(allFolders([...a.map(cifra => ({ cifra })), ...b.map(song => ({ song }))])));
     const save = h('button', { class: 'go' }, 'Salvar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
@@ -168,7 +176,7 @@ function editCifra(c, removeAsk, song, preset) {
         }
       }
       result = { compassos: '64', ...c, id: c.id || uid(), nome, autor, texto: text, musicaId, tom: tom.value.trim() || (picked.pdf || shots || preset ? findKeyInText(text) : ''),
-        bpm: bpm.value || '80', tempos: tempos.value, bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
+        bpm: bpm.value || '80', pasta: folder.value, tempos: tempos.value, bpmMusica: musicaId === (c.musicaId || '') ? c.bpmMusica : 0 };
       if (youtube) result.youtube = youtube; else delete result.youtube;
       if (sheetFile) {
         result.file = sheetFile;
@@ -183,6 +191,7 @@ function editCifra(c, removeAsk, song, preset) {
       h('h2', {}, c.id || song ? 'Editar música' : 'Nova música'),
       h('label', { class: 'field' }, 'Nome da música', name),
       h('div', { class: 'field' }, 'Autor ou ministério', author, suggestions),
+      h('label', { class: 'field' }, 'Pasta', folder),
       h('label', { class: 'field' }, 'Cifra (cole ou escreva: acordes na linha de cima da letra)', area),
       part('Cifra em PDF', option('pdf', '📄', has(isPdf(c.file) && !c.partitura && !c.fotos, 'o PDF') || 'Escolher PDF', 'application/pdf,.pdf')),
       part('Partitura (PDF)', option('partitura', '🎼', has(c.partitura, 'a partitura') || 'Escolher partitura', 'application/pdf,.pdf')),

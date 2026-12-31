@@ -413,8 +413,30 @@ header h1{font-size:16px}
 .solo-keys button{padding:0;height:42px;font-size:18px}
 
 /* convidado: só consulta a base de cifras */
-body.convidado :is(#btn-guests,#btn-export,#lbl-import,.new-song,.find-song,.add-here,.hero .pill,.list-row .edit){display:none}
+body.convidado :is(#btn-guests,#btn-export,#lbl-import,.new-song,.find-song,.add-here,.owner,.list-row .edit){display:none}
 
 /* o botão Convidados não cabe na mesma linha no celular */
 header{flex-wrap:wrap;row-gap:6px}
 .head-actions{margin-left:auto}
+
+/* pastas */
+.folders{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.folder{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;min-height:128px;padding:16px;text-align:left;background:#ffffff0d;border:1px solid #ffffff14;border-radius:20px}
+.folder i{font-style:normal;font-size:36px;line-height:1.1}
+.folder .cover{width:44px;aspect-ratio:1;border-radius:12px}
+.folder b{font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.folder small{color:var(--mute);font-size:13px}
+.folder.new{align-items:center;justify-content:center;border-style:dashed;background:none;color:var(--acc)}
+.folders[hidden],.songs-card[hidden]{display:none}
+.folder-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.folder-head>div{flex:1;min-width:0}
+.folder-head h2{margin:0;overflow-wrap:anywhere}
+.folder-head small{color:var(--mute)}
+.folder-head .round{width:40px;height:40px;border-radius:50%;padding:0;font-size:24px}
+.organize{width:100%;margin-bottom:10px}
+.pick{display:flex;gap:12px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line)}
+.pick[hidden]{display:none}
+.pick input{width:22px;height:22px;flex:none}
+.pick span{display:flex;flex-direction:column;min-width:0}
+.pick small{color:var(--mute)}
+body.convidado .owner{display:none}

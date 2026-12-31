@@ -399,7 +399,7 @@ async function openScore(c) {
       h('b', { class: 'title' }, c.nome),
       markBtn,
       h('button', { onclick: async () => { stop(); const next2 = await editCifra(c); if (next2) openViewer(next2); } }, '✏️')),
-    hint, c.apple ? applePlayer(c.apple) : video?.el, pages,
+    hint, appleArea(c, video, () => openViewer(c)), pages,
     h('div', { class: 'bar controls' }, playBtn, h('button', { onclick: () => { stop(); at = 0; pages.scrollTop = 0; show(false); } }, '⏮'), info),
     tempo.el,
     h('div', { class: 'bar tools' },

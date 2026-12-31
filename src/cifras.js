@@ -588,7 +588,7 @@ async function openViewer(c) {
       h('b', { class: 'title' }, c.nome),
       h('button', { onclick: () => togglePanel('improviso') }, '🎸 Improvisar'),
       h('button', { onclick: () => togglePanel('ajustes') }, '⚙ Ajustes')),
-    panel, c.apple ? applePlayer(c.apple) : video?.el, pages,
+    panel, appleArea(c, video, () => openViewer(c)), pages,
     controls,
     tempo.el,
     tools,

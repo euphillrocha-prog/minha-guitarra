@@ -248,12 +248,14 @@ function applePicker(current, name, author) {
   const show = () => chosen.replaceChildren(...(song ? [h('span', {}, '🍎 ' + song.titulo), h('button', { type: 'button', onclick: () => { song = null; show(); } }, 'Tirar')] : []));
   const pick = next => { song = next; results.replaceChildren(); link.value = ''; show(); };
   const search = async () => {
-    const term = q.value.trim() || `${name.value} ${author.value}`.trim();
+    const only = name.value.replace(/^\d+\.\s*/, '').trim();
+    const term = q.value.trim() || `${only} ${author.value}`.trim();
     if (!term) return toast('Escreva o nome da música.');
     q.value = term;
     results.replaceChildren(h('p', { class: 'mute' }, 'Procurando…'));
     try {
-      const found = (await appleSearch(term)).filter(r => appleEmbed(r.trackViewUrl));
+      let found = (await appleSearch(term)).filter(r => appleEmbed(r.trackViewUrl));
+      if (!found.length && only && term !== only) found = (await appleSearch(only)).filter(r => appleEmbed(r.trackViewUrl));
       results.replaceChildren(...(found.length ? found.map(r => h('button', { type: 'button', onclick: () => pick({ url: r.trackViewUrl, titulo: `${r.trackName} · ${r.artistName}` }) },
         h('b', {}, r.trackName), h('small', {}, r.artistName))) : [h('p', { class: 'mute' }, 'Não achei. Tente outro nome ou cole o link.')]));
     } catch (e) { console.error(e); results.replaceChildren(h('p', { class: 'mute' }, 'Não consegui pesquisar agora. Cole o link da música.')); }
@@ -262,5 +264,30 @@ function applePicker(current, name, author) {
   link.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
   link.oninput = () => { if (appleEmbed(link.value)) pick({ url: link.value.trim(), titulo: name.value.trim() || 'Música do Apple Music' }); };
   show();
-  return { el: h('div', { class: 'web-box' }, chosen, h('div', { class: 'row nowrap' }, q, h('button', { type: 'button', onclick: search }, 'Buscar')), results, link), value: () => song };
+  return { el: h('div', { class: 'web-box' }, chosen, h('div', { class: 'row nowrap' }, q, h('button', { type: 'button', onclick: search }, 'Buscar')), results, link), value: () => song, search };
+}
+
+// Na tela da música: o player, ou o botão para escolher a música no Apple Music.
+function appleArea(c, video, reopen) {
+  if (c.apple && applePlayer(c.apple)) return applePlayer(c.apple);
+  const add = h('button', { class: 'am-add', onclick: () => appleDialog(c, reopen) }, '🍎 Ouvir no Apple Music');
+  return video ? video.el : add;
+}
+function appleDialog(c, reopen) {
+  const picker = applePicker(null, { value: c.nome }, { value: c.autor || '' });
+  const d = h('dialog', { class: 'song-dialog song-form' });
+  const done = async () => {
+    const song = picker.value();
+    if (!song) return toast('Toque em uma das músicas da lista.');
+    c.apple = song; await DB.put('cifras', c); d.close(); reopen();
+  };
+  // escolher na lista já salva
+  // (na captura, antes de a lista ser limpa)
+  picker.el.addEventListener('click', e => { if (e.target.closest('.yt-results button')) setTimeout(done); }, true);
+  d.append(h('h2', {}, 'Apple Music'), picker.el, h('div', { class: 'row' },
+    h('button', { class: 'go', onclick: done }, 'Salvar'), h('button', { onclick: () => d.close() }, 'Cancelar')));
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+  picker.search();
 }

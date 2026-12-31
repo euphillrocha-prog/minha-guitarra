@@ -530,6 +530,7 @@ async function openViewer(c, opts = {}) {
             original = !original; draw(); renderPanel();
           }) : null,
           step('Editar', async () => { const next = await editCifra(c); if (next) openViewer(next); })),
+        c.texto?.trim() ? h('div', { class: 'row' }, step('📄 Baixar PDF para imprimir', () => sharePdf(c, shift, shifted(key())))) : null,
       ].filter(Boolean));
     }
     if (openPanel === 'improviso') renderImpro();
@@ -742,4 +743,96 @@ function tabEditor(cols, save) {
   document.body.append(d);
   draw();
   d.showModal();
+}
+
+// ---------- PDF da cifra, para imprimir ----------
+// Letra de máquina de escrever (Courier): cada letra tem a mesma largura, então o acorde fica no lugar certo.
+const PDF_COLS = 78, PDF_ROWS_TOP = 790, PDF_BOTTOM = 46;
+// linhas do PDF agrupadas: um grupo nunca é cortado entre duas páginas
+function pdfGroups(text, shift) {
+  const place = chords => chords.reduce((out, t) => {
+    const name = t.chord ? transposeChord(t.text, shift) : t.text;
+    return (out.length && out.length >= t.pos ? out + ' ' : out.padEnd(t.pos)) + name;
+  }, '');
+  const groups = [];
+  for (const b of parseSheet(text)) {
+    if (b.type === 'gap') groups.push([{ text: '' }]);
+    else if (b.type === 'label') groups.push([{ text: b.text.toUpperCase(), style: 'label' }]);
+    else if (b.type === 'tab') {
+      const rows = b.text.split('\n'), width = Math.max(...rows.map(r => r.length));
+      for (let at = 0; at < width; at += PDF_COLS) groups.push([...rows.map(r => ({ text: r.slice(at, at + PDF_COLS) })), { text: '' }]);
+    } else {
+      let top = place(b.chords), bottom = b.lyric || '';
+      // linha comprida: quebra num espaço, cortando acordes e letra no mesmo ponto
+      while (Math.max(top.length, bottom.length) > PDF_COLS) {
+        let cut = PDF_COLS;
+        while (cut > 20 && !((bottom[cut] ?? ' ') === ' ' && (top[cut] ?? ' ') === ' ' && (top[cut - 1] ?? ' ') === ' ')) cut--;
+        if (cut <= 20) cut = PDF_COLS;
+        groups.push([...(top.slice(0, cut).trim() ? [{ text: top.slice(0, cut), style: 'chord' }] : []), ...(b.type === 'line' ? [{ text: bottom.slice(0, cut) }] : [])]);
+        top = top.slice(cut); bottom = bottom.slice(cut);
+        const skip = Math.min(...[top, bottom].filter(x => x.trim()).map(x => x.search(/\S/)), PDF_COLS);
+        top = top.slice(skip); bottom = bottom.slice(skip);
+      }
+      const rows = [];
+      if (top.trim()) rows.push({ text: top, style: 'chord' });
+      if (b.type === 'line' && bottom.trim()) rows.push({ text: bottom });
+      if (rows.length) groups.push(rows);
+    }
+  }
+  return groups;
+}
+// texto no formato que as letras padrão do PDF entendem (acentos do português incluídos)
+function pdfString(text) {
+  const extra = { '‘': '\x91', '’': '\x92', '“': '\x93', '”': '\x94', '•': '\x95', '–': '\x96', '—': '\x97', '…': '\x85', '♯': '#', '♭': 'b', '\u200b': '' };
+  return '(' + [...text.normalize('NFC')].map(ch => extra[ch] ?? (ch.charCodeAt(0) < 256 ? ch : '?')).join('').replace(/[\\()]/g, '\\$&') + ')';
+}
+function sheetPdf(c, shift, tom) {
+  const pages = [];
+  let out, y;
+  const write = (font, size, x, at, text, color = '0 0 0') => out.push(`BT /${font} ${size} Tf ${color} rg ${x} ${at} Td ${pdfString(text)} Tj ET`);
+  const newPage = () => { out = []; pages.push(out); y = PDF_ROWS_TOP; };
+  newPage();
+  write('T', 16, 40, y, c.nome); y -= 16;
+  const about = [c.autor, tom && 'Tom: ' + tom, c.bpm && c.bpm + ' BPM'].filter(Boolean).join('   •   ');
+  if (about) { write('R', 10, 40, y, about, '0.35 0.35 0.35'); y -= 14; }
+  y -= 10;
+  for (const group of pdfGroups(c.texto, shift)) {
+    if (y - group.length * 13 < PDF_BOTTOM && y < PDF_ROWS_TOP) newPage();
+    for (const row of group) {
+      if (!row.text && y === PDF_ROWS_TOP) continue; // página não começa com linha em branco
+      if (y < PDF_BOTTOM) newPage();
+      if (row.text) write(row.style ? 'B' : 'R', row.style === 'label' ? 10 : 11, 40, y, row.text, row.style === 'chord' ? '0.75 0.3 0' : row.style === 'label' ? '0.35 0.35 0.35' : '0 0 0');
+      y -= 13;
+    }
+  }
+  const font = name => `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`;
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', font('Courier'), font('Courier-Bold'), font('Helvetica-Bold')];
+  const kids = pages.map(page => {
+    const stream = page.join('\n');
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R /T 5 0 R >> >> /Contents ${objects.length} 0 R >>`);
+    return `${objects.length} 0 R`;
+  });
+  objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  let file = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => { const at = file.length; file += `${i + 1} 0 obj\n${body}\nendobj\n`; return at; });
+  const xref = file.length;
+  file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` + offsets.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
+    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new Blob([Uint8Array.from(file, ch => ch.charCodeAt(0))], { type: 'application/pdf' });
+}
+// No celular abre o menu de compartilhar (Salvar em Arquivos ou Imprimir); no computador baixa o arquivo.
+async function sharePdf(c, shift, tom) {
+  const name = (c.nome.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'cifra') + '.pdf';
+  const blob = sheetPdf(c, shift, tom);
+  const files = [new File([blob], name, { type: 'application/pdf' })];
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files })) {
+    try { await navigator.share({ files }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast('PDF criado.');
 }
